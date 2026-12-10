@@ -50,5 +50,9 @@ Windows, in PowerShell. The scripts use the C# compiler that ships with Windows.
 | `.\build.ps1 preview` | draw the sky to a picture |
 | `.\unity\build-bundles.ps1 -GameData "C:\path\to\KSP\GameData"` | build the particle prefabs (Unity 2019.4.18f1) |
 
+## License
+[MIT](LICENSE). You may use, change and share the code, configs and textures, as long as the copyright and license
+notice stay with them.
+
 ## Notes
 A fan-made mod. Not affiliated with or endorsed by the makers of Kerbal Space Program.
