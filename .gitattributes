@@ -1,0 +1,2 @@
+# keep every file byte for byte: the configs use LF, and the textures and plugin are binary
+* -text

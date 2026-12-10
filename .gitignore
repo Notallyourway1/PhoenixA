@@ -1,0 +1,12 @@
+# Unity's caches, and logs of any kind
+unity/Library/
+unity/Logs/
+unity/Temp/
+unity/obj/
+*.log
+
+# made by the game on first load
+GameData/PhoenixA/Cache/
+
+# working notes, kept on this computer
+docs/

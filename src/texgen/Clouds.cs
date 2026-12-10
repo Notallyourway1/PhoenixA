@@ -1,0 +1,95 @@
+using System;
+
+namespace PhoenixTex
+{
+    // The cloud maps of the worlds with air: how much of the sky each spot covers, and which kind of cloud stands there.
+    public class CloudSpec
+    {
+        public string Name;            // the world, without PHA_
+        public int Seed;
+        public double Cover;           // 0 = clear sky everywhere, 1 = overcast
+        public double Least, Most;     // the mean cover the finished map falls between
+        public double Frequency;       // size of the weather systems: higher is smaller
+        public double Bands;           // belts from pole to pole (0 = none)
+        public double Swirl;           // how far the pattern is twisted out of shape
+        public double Stretch;         // above 1 draws the clouds out east to west
+        public bool OverGround;        // a world with a surface: also gets a picture for the view from orbit
+        public byte R, G, B;           // its tint
+    }
+
+    public static class Clouds
+    {
+        public static readonly CloudSpec[] All = new CloudSpec[]
+        {
+            // water clouds over an ocean moon, and a thin haze of ice over a cold desert
+            Spec("Nidelle", 3101, 0.42, 0.25, 0.65, 2.4, 3, 0.55, 1.3, true, 250, 248, 244),
+            Spec("Cinerath", 3201, 0.24, 0.06, 0.45, 3.2, 0, 0.40, 3.0, true, 232, 216, 200),
+            // the giants: deep decks in belts
+            Spec("Ignavar", 3301, 0.72, 0.55, 0.95, 2.8, 9, 0.30, 3.5, false, 255, 255, 255),
+            Spec("Quillara", 3401, 0.70, 0.55, 0.95, 3.0, 11, 0.40, 3.0, false, 255, 255, 255),
+            Spec("Brevane", 3501, 0.66, 0.50, 0.92, 2.2, 6, 0.18, 4.5, false, 255, 255, 255),
+            Spec("Aldwen", 3601, 0.70, 0.55, 0.95, 3.4, 13, 0.45, 2.8, false, 255, 255, 255)
+        };
+
+        static CloudSpec Spec(string name, int seed, double cover, double least, double most, double frequency, double bands,
+                              double swirl, double stretch, bool overGround, byte r, byte g, byte b)
+        {
+            CloudSpec c = new CloudSpec();
+            c.Name = name; c.Seed = seed; c.Cover = cover; c.Least = least; c.Most = most; c.Frequency = frequency;
+            c.Bands = bands; c.Swirl = swirl; c.Stretch = stretch; c.OverGround = overGround; c.R = r; c.G = g; c.B = b;
+            return c;
+        }
+
+        // 0..1 at a point of the sphere. Noise is sampled on the sphere itself, so the map has no seam.
+        public static double Coverage(CloudSpec c, double x, double y, double z)
+        {
+            double wx = Noise.Fbm(x * 1.7 + 5.1, y * 1.7, z * 1.7, 4, c.Seed + 11) * c.Swirl;
+            double wy = Noise.Fbm(x * 1.7, y * 1.7 + 8.7, z * 1.7, 4, c.Seed + 23) * c.Swirl * 0.5;
+            double wz = Noise.Fbm(x * 1.7, y * 1.7, z * 1.7 + 2.9, 4, c.Seed + 37) * c.Swirl;
+            double n = Noise.Fbm((x + wx) * c.Frequency, (y + wy) * c.Frequency * c.Stretch, (z + wz) * c.Frequency, 6, c.Seed);
+            double latitude = Math.Asin(Math.Max(-1.0, Math.Min(1.0, y)));
+            double band = c.Bands > 0 ? 0.16 * Math.Cos((latitude + wy * 0.4) * c.Bands * 2) : 0;
+            return Stormy(c, x, y, z, Smooth(0.35, 0.80, 0.55 + n * 1.1 + band + (c.Cover - 0.5) * 0.9));
+        }
+
+        // 0..1: which of the layer's cloud types stands here
+        public static double Kind(CloudSpec c, double x, double y, double z)
+        {
+            double f = c.Frequency * 0.7;
+            double n = Noise.Fbm(x * f + 9.3, y * f * c.Stretch, z * f, 4, c.Seed + 77);
+            return Stormy(c, x, y, z, Math.Max(0, Math.Min(1, 0.5 + n * 1.6)));
+        }
+
+        // a giant's great storms are overcast and towering, whatever the noise says there
+        static double Stormy(CloudSpec c, double x, double y, double z, double value)
+        {
+            GiantLook look = Worlds.LookOf(c.Name);
+            return look == null ? value : Math.Max(value, Worlds.StormAt(look, x, y, z));
+        }
+
+        // Bright wavering lines on dark, for light on a sea bed. It repeats: the cells wrap round at the edges.
+        public static double Caustic(double u, double v, int cells, int seed)
+        {
+            double px = u * cells, py = v * cells;
+            int cx = (int)Math.Floor(px), cy = (int)Math.Floor(py);
+            double first = 9, second = 9;
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                {
+                    int ax = cx + i, ay = cy + j;
+                    int wx = ((ax % cells) + cells) % cells, wy = ((ay % cells) + cells) % cells;
+                    double dx = ax + Noise.Unit(wx, wy, 0, seed) - px, dy = ay + Noise.Unit(wx, wy, 1, seed) - py;
+                    double d = Math.Sqrt(dx * dx + dy * dy);
+                    if (d < first) { second = first; first = d; }
+                    else if (d < second) second = d;
+                }
+            return Math.Pow(1 - Math.Min(1, (second - first) * 1.6), 4);
+        }
+
+        static double Smooth(double a, double b, double v)
+        {
+            double t = Math.Max(0, Math.Min(1, (v - a) / (b - a)));
+            return t * t * (3 - 2 * t);
+        }
+    }
+}

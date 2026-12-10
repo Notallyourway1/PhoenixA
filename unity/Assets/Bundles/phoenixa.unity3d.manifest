@@ -1,0 +1,30 @@
+ManifestFileVersion: 0
+CRC: 2578768140
+Hashes:
+  AssetFileHash:
+    serializedVersion: 2
+    Hash: 2d2b55805841d5b6983b33de1a05021c
+  TypeTreeHash:
+    serializedVersion: 2
+    Hash: 64510a3cd72920554ca1c94caa554491
+HashAppended: 0
+ClassTypes:
+- Class: 1
+  Script: {instanceID: 0}
+- Class: 4
+  Script: {instanceID: 0}
+- Class: 21
+  Script: {instanceID: 0}
+- Class: 28
+  Script: {instanceID: 0}
+- Class: 48
+  Script: {instanceID: 0}
+- Class: 198
+  Script: {instanceID: 0}
+- Class: 199
+  Script: {instanceID: 0}
+SerializeReferenceClassIdentifiers: []
+Assets:
+- Assets/Generated/PhoenixA_Jets.prefab
+- Assets/Generated/PhoenixA_Dust.prefab
+Dependencies: []
