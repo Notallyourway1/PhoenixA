@@ -22,21 +22,29 @@ clouds and the lightning. Developed on a game upgraded to Unity 6 (it calls itse
 against the engine of the official KSP 1.12.5, but it has not been run there.
 
 ## Install
-You need [Kopernicus](https://github.com/Kopernicus/Kopernicus), ModuleManager, KopernicusExpansion and Singularity.
+**Required.** Install these first, following each one's own instructions:
+- [Kopernicus](https://github.com/Kopernicus/Kopernicus/releases/latest), which itself needs
+  [ModuleManager](https://github.com/sarbian/ModuleManager/releases),
+  [HarmonyKSP](https://github.com/KSPModdingLibs/HarmonyKSP/releases),
+  [ModularFlightIntegrator](https://ksp.sarbian.com/jenkins/job/ModularFlightIntegrator/) and
+  [KSPTextureLoader](https://github.com/Phantomical/KSPTextureLoader/releases)
+- [Kopernicus Expansion Continued-er](https://spacedock.info/mod/3357), for the wormhole gates
+- [Singularity](https://spacedock.info/mod/2420/Singularity), for gravitational lensing
 
+Then:
 1. On this page choose **Code**, then **Download ZIP** (about 150 MB).
 2. Copy the folder `GameData/PhoenixA` into your game's `GameData` folder.
 3. Start the game. The gate to the system orbits Kerbin at 65,000 km.
 
-Optional mods, each used only if you have it:
+**Highly recommended.** Each is used only if you have it:
 
 | Mod | What it adds |
 |---|---|
-| ScaledDecorator | particle jets and dust around the black hole |
-| StellarEffects | a ray-traced disk, nebulae, a magnetar's beams, comet tails |
-| Scatterer (with a config pack) | skies and a sea |
-| blackrack's volumetric EVE | 3D clouds; on the gas giants, moving storms and lightning |
-| Parallax Continued | close-up terrain on every world with ground |
+| [ScaledDecorator](https://spacedock.info/mod/3917/ScaledDecorator) | particle jets and dust around the black hole |
+| [StellarEffects](https://github.com/KerbalMissile/StellarEffects/releases) | a ray-traced disk, nebulae, a magnetar's beams, comet tails and aurorae |
+| [Scatterer](https://spacedock.info/mod/141/Scatterer), with a config pack such as StockScattererConfigs | skies and a sea |
+| [Parallax Continued](https://github.com/Gameslinx/Parallax-Continued/releases), with [KSPBurst](https://github.com/KSPModdingLibs/KSPBurst/releases) and the texture packs its instructions list | close-up terrain on every world with ground |
+| [blackrack's volumetric clouds](https://www.patreon.com/blackrack) (paid) | 3D clouds; on the gas giants, drifting storms and lightning. The free [EVE Redux](https://github.com/LGhassen/EnvironmentalVisualEnhancements/releases) gives only flat clouds on two worlds |
 
 [Worlds, stars, gates and more detail](GameData/PhoenixA/README.md)
 
