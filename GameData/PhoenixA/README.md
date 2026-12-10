@@ -2,7 +2,32 @@
 
 A black hole system for KSP 1.12.5, built on the proportions of Phoenix A at 1:10 scale.
 
-**Needs:** Kopernicus, ModuleManager, KopernicusExpansion (wormholes), Singularity (lensing).
+## Install
+1. Install the required mods below, following each one's own instructions.
+2. Copy this `PhoenixA` folder into your game's `GameData` folder, giving `GameData/PhoenixA/`.
+3. Start the game. The first load takes longer while planet and sky caches are built.
+
+When updating, delete the old `GameData/PhoenixA` first.
+
+**Required**
+- [Kopernicus](https://github.com/Kopernicus/Kopernicus/releases/latest), which itself needs
+  [ModuleManager](https://github.com/sarbian/ModuleManager/releases),
+  [HarmonyKSP](https://github.com/KSPModdingLibs/HarmonyKSP/releases),
+  [ModularFlightIntegrator](https://ksp.sarbian.com/jenkins/job/ModularFlightIntegrator/) and
+  [KSPTextureLoader](https://github.com/Phantomical/KSPTextureLoader/releases)
+- [Kopernicus Expansion Continued-er](https://spacedock.info/mod/3357) (the wormhole gates)
+- [Singularity](https://spacedock.info/mod/2420/Singularity) (gravitational lensing)
+
+**Highly recommended**
+- [ScaledDecorator](https://spacedock.info/mod/3917/ScaledDecorator): particle jets and dust
+- [StellarEffects](https://github.com/KerbalMissile/StellarEffects/releases): a ray-traced disk, nebulae and more
+- [Scatterer](https://spacedock.info/mod/141/Scatterer), with a config pack such as StockScattererConfigs: skies and a sea
+- [Parallax Continued](https://github.com/Gameslinx/Parallax-Continued/releases), which needs
+  [KSPBurst](https://github.com/KSPModdingLibs/KSPBurst/releases) and the texture packs its instructions list:
+  close-up terrain
+- [blackrack's volumetric clouds](https://www.patreon.com/blackrack) (paid): 3D clouds, drifting storms and lightning.
+  The free [EVE Redux](https://github.com/LGhassen/EnvironmentalVisualEnhancements/releases) gives only flat clouds
+  on Nidelle and Cinerath
 
 ## Seeing it
 The surest places are the tracking station and orbit. From Kerbin it is in the southern sky: a bright core with

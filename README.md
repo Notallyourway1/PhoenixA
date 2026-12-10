@@ -18,8 +18,8 @@ A supermassive black hole system you can see from Kerbin and fly to, built on th
 
 ## Status: early test build
 Seen in game so far: the sky from the tracking station. **Flying there is untested**, including the terrain, the
-clouds and the lightning. Developed on KSP 1.13.0. The plugin also compiles against the engine of KSP 1.12.5, but it
-has not been run there.
+clouds and the lightning. Developed on a game upgraded to Unity 6 (it calls itself 1.13.0). The plugin also compiles
+against the engine of the official KSP 1.12.5, but it has not been run there.
 
 ## Install
 You need [Kopernicus](https://github.com/Kopernicus/Kopernicus), ModuleManager, KopernicusExpansion and Singularity.
@@ -32,6 +32,7 @@ Optional mods, each used only if you have it:
 
 | Mod | What it adds |
 |---|---|
+| ScaledDecorator | particle jets and dust around the black hole |
 | StellarEffects | a ray-traced disk, nebulae, a magnetar's beams, comet tails |
 | Scatterer (with a config pack) | skies and a sea |
 | blackrack's volumetric EVE | 3D clouds; on the gas giants, moving storms and lightning |

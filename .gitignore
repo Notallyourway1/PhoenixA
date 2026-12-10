@@ -8,5 +8,8 @@ unity/obj/
 # made by the game on first load
 GameData/PhoenixA/Cache/
 
+# release zips
+dist/
+
 # working notes, kept on this computer
 docs/
