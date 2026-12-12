@@ -25,6 +25,16 @@ namespace PhoenixSky
         public double SpikeLength = 0.4, SpikeAngle, Streak = 0.7;
         public int Ghosts = 4;
         public double Ring = 0.3, Glow = 1;
+        // the face (SkySurface): its grain, how fast the edge darkens, how far the middle burns to white
+        public int Surface;
+        public double LimbDarkening = 0.6, Heat = 0.3, SpotSize = 0.06, SurfaceTurn = 0.004;   // turns per second
+        public int Spots;                          // groups of them
+        // the wind it blows (SkyWind): strength (0 none), how far in radii, radii a second, radians of spiral a radius
+        public double Wind, WindReach = 10, WindSpeed = 0.7, WindWinding = 0.15;
+        public int WindCount = 240, WindStreams = 4;
+        public double EjectionPeriod;              // seconds from one thrown-off cloud to the next (0: none)
+        // SkyActivity: the light over its edge, the jagged fringe there, the bright network creeping over the face
+        public double Bloom, Fringe, Boil;
     }
 
     // The kinds of body, and each one's own variation on its kind (from its name, so it never changes).
@@ -34,36 +44,73 @@ namespace PhoenixSky
         {
             switch (kind)
             {
-                // a hot O star: many long fine streamers, a big starburst
-                case "hot": return new GlowStyle { Reach = 4.4, Streamers = 13, Uneven = 0.55, Flow = 0.20, Spin = 0.004, Twist = 0.05, Breathe = 0.03, BreathePeriod = 9,
-                    Rays = 0.85, Wisps = 0.32, Spikes = 4, SpikeLength = 0.85, Streak = 1.2, Ghosts = 6, Ring = 0.5 };
+                // a hot O star: long fine streamers, a big starburst; an almost plain blazing face
+                case "hot": return new GlowStyle { Bloom = 1.2, Fringe = 0.3, Boil = 0.20, Wind = 0.85, WindReach = 14, WindSpeed = 1.3, WindWinding = 0.10, WindCount = 420, EjectionPeriod = 38,
+                    Reach = 3.2, Streamers = 13, Uneven = 0.55, Flow = 0.20, Spin = 0.004, Twist = 0.05, Breathe = 0.03, BreathePeriod = 9,
+                    Rays = 0.55, Wisps = 0.22, Spikes = 4, SpikeLength = 0.85, Streak = 1.2, Ghosts = 6, Ring = 0.5,
+                    Surface = SkySurface.Smooth, LimbDarkening = 0.35, Heat = 0.65, SurfaceTurn = 0.010 };
                 // a B star: crisp streamers and a couple of prominences
-                case "blue": return new GlowStyle { Reach = 3.1, Streamers = 9, Uneven = 0.6, Flow = 0.15, Spin = -0.006, Twist = 0.03, Breathe = 0.03, BreathePeriod = 7,
-                    Rays = 0.85, Wisps = 0.3, Loops = 2, LoopHeight = 0.35, Spikes = 4, SpikeLength = 0.6, Streak = 0.8, Ghosts = 4, Ring = 0.35 };
+                case "blue": return new GlowStyle { Bloom = 1.1, Fringe = 0.35, Boil = 0.18, Wind = 0.70, WindReach = 12, WindSpeed = 1.0, WindWinding = 0.12, WindCount = 330, EjectionPeriod = 44,
+                    Reach = 2.4, Streamers = 9, Uneven = 0.6, Flow = 0.15, Spin = -0.006, Twist = 0.03, Breathe = 0.03, BreathePeriod = 7,
+                    Rays = 0.50, Wisps = 0.2, Loops = 2, LoopHeight = 0.3, Spikes = 4, SpikeLength = 0.6, Streak = 0.8, Ghosts = 4, Ring = 0.35,
+                    Surface = SkySurface.Smooth, LimbDarkening = 0.42, Heat = 0.55, SurfaceTurn = 0.008 };
+                // a white A or F star: a clean bright face and a thin crown
+                case "white": return new GlowStyle { Bloom = 1.0, Fringe = 0.45, Boil = 0.17, Wind = 0.50, WindReach = 9, WindSpeed = 0.8, WindWinding = 0.12, WindCount = 220, EjectionPeriod = 70,
+                    Reach = 1.9, Streamers = 10, Uneven = 0.5, Flow = 0.12, Spin = 0.005, Twist = 0.02, Breathe = 0.02, BreathePeriod = 8,
+                    Rays = 0.42, Wisps = 0.18, Loops = 2, LoopHeight = 0.22, Spikes = 4, SpikeLength = 0.5, Streak = 0.7, Ghosts = 4, Ring = 0.3,
+                    Surface = SkySurface.Smooth, LimbDarkening = 0.5, Heat = 0.5, SurfaceTurn = 0.006 };
+                // a star like the Sun: grain, a few spot groups, arches of gas on the limb
+                case "yellow": return new GlowStyle { Bloom = 0.9, Fringe = 1.0, Boil = 0.34, Wind = 0.60, WindReach = 11, WindSpeed = 0.7, WindWinding = 0.24, WindCount = 280, EjectionPeriod = 24,
+                    Reach = 1.8, Streamers = 8, Uneven = 0.65, Flow = 0.05, Spin = 0.002, Twist = 0.03, Breathe = 0.02, BreathePeriod = 12,
+                    Rays = 0.32, Wisps = 0.28, Loops = 5, LoopHeight = 0.28, Spikes = 4, SpikeLength = 0.42, Streak = 0.6, Ghosts = 3, Ring = 0.25,
+                    Surface = SkySurface.Granules, LimbDarkening = 0.62, Heat = 0.4, Spots = 4, SpotSize = 0.055, SurfaceTurn = 0.004 };
                 // Wolf-Rayet: a fast clumpy wind wound into a spiral
-                case "wolf": return new GlowStyle { Reach = 5.6, Streamers = 5, Uneven = 0.68, Flow = 0.34, Spin = 0.022, Twist = 0.24, Breathe = 0.06, BreathePeriod = 5,
-                    Rays = 0.55, Wisps = 0.8, Spikes = 6, SpikeLength = 0.65, Streak = 0.8, Ghosts = 5, Ring = 0.3 };
+                case "wolf": return new GlowStyle { Bloom = 1.2, Fringe = 0.3, Boil = 0.36, Wind = 1.00, WindReach = 18, WindSpeed = 2.0, WindWinding = 0.32, WindCount = 560, EjectionPeriod = 13,
+                    Reach = 5.0, Streamers = 5, Uneven = 0.68, Flow = 0.34, Spin = 0.022, Twist = 0.24, Breathe = 0.06, BreathePeriod = 5,
+                    Rays = 0.45, Wisps = 0.7, Spikes = 6, SpikeLength = 0.65, Streak = 0.8, Ghosts = 5, Ring = 0.3,
+                    Surface = SkySurface.Smooth, LimbDarkening = 0.3, Heat = 0.6, SurfaceTurn = 0.015 };
                 // luminous blue variable: slow big swells and shells of gas thrown off
-                case "variable": return new GlowStyle { Reach = 4.8, Streamers = 7, Uneven = 0.7, Flow = 0.08, Spin = 0.002, Twist = 0.05, Breathe = 0.10, BreathePeriod = 23,
-                    Rays = 0.45, Wisps = 0.75, Shells = 3, ShellPeriod = 17, Spikes = 8, SpikeLength = 0.75, Streak = 1.3, Ghosts = 6, Ring = 0.8 };
-                // an orange giant: a short soft corona and many gentle loops
-                case "orange": return new GlowStyle { Reach = 2.3, Streamers = 6, Uneven = 0.45, Flow = 0.05, Spin = 0.003, Twist = 0.04, Breathe = 0.02, BreathePeriod = 13,
-                    Rays = 0.68, Wisps = 0.65, Loops = 6, LoopHeight = 0.45, Spikes = 6, SpikeLength = 0.42, Streak = 0.55, Ghosts = 4, Ring = 0.25 };
-                // a red giant: broad slow plumes that breathe
-                case "red": return new GlowStyle { Reach = 2.7, Streamers = 5, Uneven = 0.6, Flow = 0.03, Spin = -0.0025, Twist = 0.035, Breathe = 0.09, BreathePeriod = 31,
-                    Rays = 0.4, Wisps = 1.05, Loops = 4, LoopHeight = 0.55, Spikes = 6, SpikeLength = 0.36, Streak = 0.5, Ghosts = 3, Ring = 0.2 };
+                case "variable": return new GlowStyle { Bloom = 1.15, Fringe = 0.55, Boil = 0.30, Wind = 0.85, WindReach = 14, WindSpeed = 0.6, WindWinding = 0.15, WindCount = 400, EjectionPeriod = 21,
+                    Reach = 4.4, Streamers = 7, Uneven = 0.7, Flow = 0.08, Spin = 0.002, Twist = 0.05, Breathe = 0.10, BreathePeriod = 23,
+                    Rays = 0.38, Wisps = 0.65, Shells = 3, ShellPeriod = 17, Spikes = 8, SpikeLength = 0.75, Streak = 1.3, Ghosts = 6, Ring = 0.8,
+                    Surface = SkySurface.Cells, LimbDarkening = 0.4, Heat = 0.55, SurfaceTurn = 0.002 };
+                // an orange star: a short soft corona, spots and gentle loops
+                case "orange": return new GlowStyle { Bloom = 0.8, Fringe = 1.0, Boil = 0.32, Wind = 0.58, WindReach = 10, WindSpeed = 0.6, WindWinding = 0.26, WindCount = 250, EjectionPeriod = 28,
+                    Reach = 1.8, Streamers = 6, Uneven = 0.45, Flow = 0.05, Spin = 0.003, Twist = 0.04, Breathe = 0.02, BreathePeriod = 13,
+                    Rays = 0.35, Wisps = 0.4, Loops = 6, LoopHeight = 0.34, Spikes = 6, SpikeLength = 0.42, Streak = 0.55, Ghosts = 4, Ring = 0.25,
+                    Surface = SkySurface.Granules, LimbDarkening = 0.7, Heat = 0.28, Spots = 5, SpotSize = 0.075, SurfaceTurn = 0.003 };
+                // a red dwarf: a restless little star, heavily spotted, forever flaring
+                case "ember": return new GlowStyle { Bloom = 0.7, Fringe = 1.0, Boil = 0.30, Wind = 0.62, WindReach = 10, WindSpeed = 0.9, WindWinding = 0.30, WindCount = 260, EjectionPeriod = 11,
+                    Reach = 1.9, Streamers = 6, Uneven = 0.7, Flow = 0.08, Spin = 0.004, Twist = 0.05, Breathe = 0.05, BreathePeriod = 6,
+                    Rays = 0.28, Wisps = 0.45, Loops = 8, LoopHeight = 0.55, Shells = 1, ShellPeriod = 11, Spikes = 4, SpikeLength = 0.3, Streak = 0.5, Ghosts = 3, Ring = 0.2,
+                    Surface = SkySurface.Granules, LimbDarkening = 0.72, Heat = 0.18, Spots = 8, SpotSize = 0.11, SurfaceTurn = 0.007 };
+                // a red giant: broad slow plumes that breathe, over huge convection cells
+                case "red": return new GlowStyle { Bloom = 0.65, Fringe = 0.65, Boil = 0.24, Wind = 0.55, WindReach = 7, WindSpeed = 0.22, WindWinding = 0.12, WindCount = 220, EjectionPeriod = 34,
+                    Reach = 2.1, Streamers = 5, Uneven = 0.6, Flow = 0.03, Spin = -0.0025, Twist = 0.035, Breathe = 0.09, BreathePeriod = 31,
+                    Rays = 0.22, Wisps = 0.7, Loops = 4, LoopHeight = 0.4, Spikes = 6, SpikeLength = 0.36, Streak = 0.5, Ghosts = 3, Ring = 0.2,
+                    Surface = SkySurface.Cells, LimbDarkening = 0.75, Heat = 0.15, Spots = 2, SpotSize = 0.14, SurfaceTurn = 0.0015 };
+                // a carbon star: deep red, wrapped in its own sooty puffs
+                case "carbon": return new GlowStyle { Bloom = 0.55, Fringe = 0.4, Boil = 0.18, Wind = 0.65, WindReach = 8, WindSpeed = 0.15, WindWinding = 0.08, WindCount = 240, EjectionPeriod = 40,
+                    Reach = 3.2, Streamers = 4, Uneven = 0.85, Flow = 0.02, Spin = 0.0012, Twist = 0.05, Breathe = 0.11, BreathePeriod = 41,
+                    Rays = 0.12, Wisps = 1.0, Shells = 2, ShellPeriod = 29, Spikes = 6, SpikeLength = 0.32, Streak = 0.5, Ghosts = 3, Ring = 0.25,
+                    Surface = SkySurface.Cells, LimbDarkening = 0.8, Heat = 0.05, Spots = 4, SpotSize = 0.12, SurfaceTurn = 0.001 };
                 // the red supergiant: huge ragged convective plumes
-                case "supergiant": return new GlowStyle { Reach = 3.3, Streamers = 4, Uneven = 0.85, Flow = 0.018, Spin = 0.0015, Twist = 0.045, Breathe = 0.07, BreathePeriod = 47,
-                    Rays = 0.35, Wisps = 1.2, Loops = 6, LoopHeight = 0.8, Spikes = 8, SpikeLength = 0.5, Streak = 0.7, Ghosts = 4, Ring = 0.3 };
+                case "supergiant": return new GlowStyle { Bloom = 0.7, Fringe = 0.7, Boil = 0.26, Wind = 0.70, WindReach = 8, WindSpeed = 0.18, WindWinding = 0.10, WindCount = 280, EjectionPeriod = 31,
+                    Reach = 2.9, Streamers = 4, Uneven = 0.85, Flow = 0.018, Spin = 0.0015, Twist = 0.045, Breathe = 0.07, BreathePeriod = 47,
+                    Rays = 0.2, Wisps = 0.85, Loops = 6, LoopHeight = 0.65, Spikes = 8, SpikeLength = 0.5, Streak = 0.7, Ghosts = 4, Ring = 0.3,
+                    Surface = SkySurface.Cells, LimbDarkening = 0.82, Heat = 0.12, SurfaceTurn = 0.0008 };
                 // wrapped in dust: a lumpy drifting halo, no sharp rays
                 case "dust": return new GlowStyle { Reach = 3.0, Streamers = 3, Uneven = 0.9, Flow = 0.015, Spin = 0.001, Twist = 0.03, Breathe = 0.03, BreathePeriod = 19,
                     Rays = 0.0, Wisps = 0.8, Spikes = 0, SpikeLength = 0, Streak = 0.35, Ghosts = 2, Ring = 0.5, Glow = 0.8 };
                 // the magnetar: turns with its 3.76 s spin and throws a ring with every flash
-                case "magnetar": return new GlowStyle { Reach = 60, Streamers = 2, Uneven = 0.65, Flow = 0.8, Spin = 1 / 3.76, Twist = 0.18, Breathe = 0.12, BreathePeriod = 3.76,
+                case "magnetar": return new GlowStyle { Bloom = 1.0, Wind = 0.90, WindReach = 140, WindSpeed = 22, WindWinding = 0.09, WindCount = 380, WindStreams = 2,
+                    Reach = 60, Streamers = 2, Uneven = 0.65, Flow = 0.8, Spin = 1 / 3.76, Twist = 0.18, Breathe = 0.12, BreathePeriod = 3.76,
                     Rays = 0.8, Wisps = 0.2, Shells = 2, ShellPeriod = 3.76, Spikes = 4, SpikeLength = 0.6, Streak = 1.4, Ghosts = 5, Ring = 0.6 };
                 // a white dwarf: a tight shimmering crown, like cut crystal
-                case "dwarf": return new GlowStyle { Reach = 3.0, Streamers = 22, Uneven = 0.4, Flow = 0.45, Spin = 0.02, Twist = 0.0, Breathe = 0.02, BreathePeriod = 2.2,
-                    Rays = 0.9, Wisps = 0.12, Spikes = 6, SpikeLength = 0.7, Streak = 0.6, Ghosts = 4, Ring = 0.6 };
+                case "dwarf": return new GlowStyle { Bloom = 1.3, Boil = 0.14, Wind = 0.30, WindReach = 8, WindSpeed = 1.8, WindWinding = 0.20, WindCount = 150,
+                    Reach = 3.0, Streamers = 22, Uneven = 0.4, Flow = 0.45, Spin = 0.02, Twist = 0.0, Breathe = 0.02, BreathePeriod = 2.2,
+                    Rays = 0.9, Wisps = 0.12, Spikes = 6, SpikeLength = 0.7, Streak = 0.6, Ghosts = 4, Ring = 0.6,
+                    Surface = SkySurface.Smooth, LimbDarkening = 0.25, Heat = 0.75, SurfaceTurn = 0.05 };
                 // a black hole: the hot restless gas over and under its disk, and a long cold streak in the lens
                 case "hole": return new GlowStyle { Reach = 2.8, Streamers = 7, Uneven = 0.75, Flow = 0.55, Spin = 0.09, Twist = 0.08, Breathe = 0.08, BreathePeriod = 3.1,
                     Rays = 0.55, Wisps = 0.55, Spikes = 4, SpikeLength = 0.16, Streak = 1.2, Ghosts = 2, Ring = 0, Glow = 0 };
@@ -104,6 +151,12 @@ namespace PhoenixSky
             s.SpikeAngle = Roll(seed, 8) * Math.PI;
             s.SpikeLength *= 0.85 + 0.3 * Roll(seed, 9);
             s.Streak *= 0.85 + 0.3 * Roll(seed, 10);
+            // its own wind: wound the way the star turns
+            s.Wind *= 0.85 + 0.3 * Roll(seed, 11);
+            s.WindSpeed *= 0.8 + 0.4 * Roll(seed, 12);
+            s.WindWinding *= (s.Spin < 0 ? -1 : 1) * (0.8 + 0.4 * Roll(seed, 13));
+            if (kind != "magnetar") s.WindStreams = 3 + (int)(3 * Roll(seed, 14));
+            s.EjectionPeriod *= 0.8 + 0.4 * Roll(seed, 15);
             return s;
         }
     }
@@ -200,8 +253,10 @@ namespace PhoenixSky
                     double bright = 0.45 + 0.55 * Streamer(s, turn + s.Twist * twist * share, seconds);
                     double near = 1 - share;
                     Rgba c = Rgba.Lerp(Rgba.Lerp(colour, Deep(colour), (float)(1.6 * share)), White, (float)(0.55 * near * near * near));
-                    c.a = (float)Math.Max(0, Math.Min(1, strength * Fade[r] * bright));
-                    Vec3d p = centre + direction * (radius * (Limb + Math.Max(0, reach) * share));
+                    bool faced = s.Surface != SkySurface.None;
+                    double profile = faced && r == 0 ? 0.1 : faced && r == 1 ? 0.55 : Fade[r];
+                    c.a = (float)Math.Max(0, Math.Min(1, strength * profile * bright));
+                    Vec3d p = centre + direction * (radius * ((faced ? 1.0 : Limb) + Math.Max(0, reach) * share));
                     int index = mesh.Add(p, (float)((turn + s.Twist * twist * share) * tiles + slideRound),
                                          (float)(share * outwardTiles - slideOut), c);
                     if (r == 0) first = index;
@@ -256,22 +311,31 @@ namespace PhoenixSky
                 double middle = SkyNoise.Hash(s.Seed + l * 131, cycle) * 2 * Math.PI;
                 double span = 0.22 + 0.34 * SkyNoise.Hash(s.Seed + l * 977, cycle);
                 double height = s.LoopHeight * (0.45 + 0.55 * SkyNoise.Hash(s.Seed + l * 53, cycle)) * Math.Sqrt(Math.Max(0, swell));
-                Rgba c = Rgba.Lerp(colour, White, 0.25f);
-                c.a = (float)Math.Max(0, Math.Min(1, strength * 0.6 * swell));
+                Rgba c = Rgba.Lerp(colour, new Rgba(1f, 0.30f, 0.24f, 1f), 0.65f);
+                c.a = (float)Math.Max(0, Math.Min(1, strength * 0.5 * swell));
                 if (!(c.a > 1f / 255)) continue;
-                int previous = -1;
-                for (int i = 0; i < Points; i++)
+                // a bright thread, a thinner one beside it and a broad faint glow round the two
+                for (int thread = 0; thread < 3; thread++)
                 {
-                    double q = (double)i / (Points - 1), arch = Math.Sin(Math.PI * q);
-                    double angle = middle + (q - 0.5) * span;
-                    Vec3d direction = right * Math.Cos(angle) + up * Math.Sin(angle);
-                    // each part of the loop sways a little on its own
-                    double sway = 1 + 0.08 * Math.Sin(seconds * 0.9 + i * 0.7 + l);
-                    double r = radius * (0.99 + height * arch * sway), wide = radius * (0.014 + 0.016 * arch);
-                    int left = mesh.Add(centre + direction * (r - wide), 0f, 0.5f, c);
-                    mesh.Add(centre + direction * (r + wide), 1f, 0.5f, c);
-                    if (previous >= 0) mesh.Quad(previous, previous + 1, left, left + 1);
-                    previous = left;
+                    Rgba tone = c;
+                    tone.a = (float)(c.a * (thread == 0 ? 1.0 : thread == 1 ? 0.65 : 0.3));
+                    double tall = height * (thread == 1 ? 0.8 : 1.0), spread = span * (thread == 1 ? 0.82 : 1.0);
+                    double slip = thread == 1 ? 0.07 * (SkyNoise.Hash(s.Seed + l, cycle + 5) - 0.5) : 0;
+                    double thick = thread == 0 ? 1.0 : thread == 1 ? 0.55 : 1.6;
+                    int previous = -1;
+                    for (int i = 0; i < Points; i++)
+                    {
+                        double q = (double)i / (Points - 1), arch = Math.Sin(Math.PI * q);
+                        double angle = middle + slip + (q - 0.5) * spread;
+                        Vec3d direction = right * Math.Cos(angle) + up * Math.Sin(angle);
+                        // each part of the loop sways a little on its own
+                        double sway = 1 + 0.08 * Math.Sin(seconds * 0.9 + i * 0.7 + l + thread * 2.1);
+                        double r = radius * (0.99 + tall * arch * sway), wide = radius * (0.010 + 0.010 * arch) * thick;
+                        int left = mesh.Add(centre + direction * (r - wide), 0f, 0.5f, tone);
+                        mesh.Add(centre + direction * (r + wide), 1f, 0.5f, tone);
+                        if (previous >= 0) mesh.Quad(previous, previous + 1, left, left + 1);
+                        previous = left;
+                    }
                 }
             }
         }

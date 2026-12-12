@@ -15,11 +15,42 @@ namespace PhoenixTex
         public double Stretch;         // above 1 draws the clouds out east to west
         public bool OverGround;        // a world with a surface: also gets a picture for the view from orbit
         public byte R, G, B;           // its tint
+        public int Width = 2048;       // of its maps; the outer worlds use half
     }
 
     public static class Clouds
     {
-        public static readonly CloudSpec[] All = new CloudSpec[]
+        public static readonly CloudSpec[] All = Join(First(), Outer());
+
+        static CloudSpec[] Join(CloudSpec[] a, CloudSpec[] b)
+        {
+            CloudSpec[] all = new CloudSpec[a.Length + b.Length];
+            a.CopyTo(all, 0);
+            b.CopyTo(all, a.Length);
+            return all;
+        }
+
+        // every giant and every world with air among the outer systems, by the kind of air
+        static CloudSpec[] Outer()
+        {
+            System.Collections.Generic.List<CloudSpec> list = new System.Collections.Generic.List<CloudSpec>();
+            foreach (PlanetSpec p in Systems.Planets)
+            {
+                if (!Systems.IsOuter(p) || (p.Kind != "Giant" && p.Air == null)) continue;
+                CloudSpec c;
+                if (p.Kind == "Giant") c = Spec(p.Name, p.Index, 0.70, 0.55, 0.95, 3.0, 9, 0.35, 3.2, false, 255, 255, 255);
+                else if (p.Air == "Thin") c = Spec(p.Name, p.Index, 0.24, 0.05, 0.45, 3.2, 0, 0.40, 3.0, true, p.CloudTint[0], p.CloudTint[1], p.CloudTint[2]);
+                else if (p.Air == "Thick") c = Spec(p.Name, p.Index, 0.80, 0.55, 0.98, 2.2, 5, 0.35, 2.5, true, p.CloudTint[0], p.CloudTint[1], p.CloudTint[2]);
+                else c = Spec(p.Name, p.Index, p.Storms ? 0.48 : 0.40, 0.20, 0.72, 2.4, 3, 0.55, 1.3, true, p.CloudTint[0], p.CloudTint[1], p.CloudTint[2]);
+                c.Width = 1024;
+                list.Add(c);
+            }
+            return list.ToArray();
+        }
+
+        static CloudSpec[] First()
+        {
+            return new CloudSpec[]
         {
             // water clouds over an ocean moon, and a thin haze of ice over a cold desert
             Spec("Nidelle", 3101, 0.42, 0.25, 0.65, 2.4, 3, 0.55, 1.3, true, 250, 248, 244),
@@ -29,7 +60,8 @@ namespace PhoenixTex
             Spec("Quillara", 3401, 0.70, 0.55, 0.95, 3.0, 11, 0.40, 3.0, false, 255, 255, 255),
             Spec("Brevane", 3501, 0.66, 0.50, 0.92, 2.2, 6, 0.18, 4.5, false, 255, 255, 255),
             Spec("Aldwen", 3601, 0.70, 0.55, 0.95, 3.4, 13, 0.45, 2.8, false, 255, 255, 255)
-        };
+            };
+        }
 
         static CloudSpec Spec(string name, int seed, double cover, double least, double most, double frequency, double bands,
                               double swirl, double stretch, bool overGround, byte r, byte g, byte b)

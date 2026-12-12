@@ -3,8 +3,8 @@ using System.IO;
 using System.Text;
 
 // The pack says it runs on KSP 1.12.5, which is Unity 2019.4. It may be built on a machine with a newer game, so
-// the shipped plugin is checked here for calls that engine does not have. (build.ps1 plugin also compiles it
-// against Unity 2019.4 when that editor is installed, which catches anything this list does not name.)
+// the shipped plugin is checked here for calls that engine does not have. This list needs nothing installed;
+// tools\check-bindings.ps1, which build.ps1 runs, resolves every call against a real game.
 public static class CompatTests
 {
     static readonly string[] NewerThan2019 = { "FindObjectsByType", "FindFirstObjectByType", "FindAnyObjectByType", "linearVelocity" };

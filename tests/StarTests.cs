@@ -70,7 +70,7 @@ public static class StarTests
         Dictionary<string, CfgNode> d = new Dictionary<string, CfgNode>();
         foreach (KeyValuePair<string, CfgNode> b in ConfigTests.Bodies())
             if (b.Key != "PhoenixA" && b.Value.Node("ScaledVersion").Value("type") == "Star") d.Add(b.Key, b.Value);
-        Check.True(d.Count == 21, "twenty-one stars, got " + d.Count);
+        Check.True(d.Count == 33, "thirty-three stars, got " + d.Count);
         return d;
     }
 
@@ -267,7 +267,7 @@ public static class CoronaTests
             Check.True(seen.Add(s.Seed + "/" + s.Reach + "/" + s.SpikeAngle), name + " looks like no other");
             kinds.Add(kind);
         }
-        Check.True(seen.Count == 21, "all twenty-one, got " + seen.Count);
+        Check.True(seen.Count == 33, "all thirty-three, got " + seen.Count);
         Check.True(kinds.Count >= 9, "many kinds, got " + kinds.Count);
     }
 

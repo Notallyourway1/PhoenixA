@@ -116,6 +116,16 @@ namespace PhoenixTex
             return w;
         }
 
+        // one layer of craters painted onto the ground: shaded bowls, broken rims, and streaks from the youngest
+        static Colour Marked(Colour c, double x, double y, double z, double frequency, double chance, int seed, bool streaks,
+                             Colour thrown, double strength)
+        {
+            double floor, rim, rays;
+            Noise.CraterMarks(x, y, z, frequency, chance, seed, streaks, out floor, out rim, out rays);
+            c = Shade(c, 1 - 0.17 * strength * Math.Sqrt(floor));
+            return Mix(c, thrown, Clamp(rim * 0.55 + rays * 0.6) * strength);
+        }
+
         // ---- Nidelle: warm ocean world with rust-red uplands ----
         static SurfacePoint Nidelle(double x, double y, double z)
         {
@@ -179,7 +189,8 @@ namespace PhoenixTex
 
             double grain = 1 + Noise.Fbm(x * 40, y * 40, z * 40, 4, 207) * 0.5;
             Colour c = Mix(C(44, 38, 40), C(92, 76, 70), Step(0.35, 0.72, height));
-            c = Mix(c, C(120, 104, 92), Math.Max(0, small) * 2.2 + Math.Max(0, big) * 1.4);
+            c = Marked(c, x, y, z, 4.5, 0.45, 201, true, C(172, 150, 132), 1.0);
+            c = Marked(c, x, y, z, 15, 0.5, 202, true, C(148, 128, 112), 0.85);
             c = Shade(c, grain);
             int biome = height > 0.58 ? 1 : 0;
             if (inside1 > 0.35) biome = 2;
@@ -265,7 +276,8 @@ namespace PhoenixTex
             double grain = 1 + Noise.Fbm(x * 55, y * 55, z * 55, 3, 406) * 0.16;
             Colour c = Mix(C(172, 196, 214), C(232, 240, 246), Step(-0.15, 0.2, ground));
             int biome = 0;
-            if (inside > 0.35) { c = Mix(c, C(150, 176, 200), inside); biome = 2; }
+            if (inside > 0.35) { c = Mix(c, C(150, 176, 200), inside * 0.6); biome = 2; }
+            c = Marked(c, x, y, z, 7, 0.22, 404, true, C(250, 252, 255), 0.9);
             if (fracture > 0.3) { c = Mix(c, C(138, 100, 80), fracture * 0.9); biome = 1; }
             c = Shade(c, grain);
             if (vents > 0.35) { c = Mix(c, C(150, 206, 214), vents); biome = 3; }
@@ -302,6 +314,7 @@ namespace PhoenixTex
                 biome = 2;
             }
             c = Shade(c, grain);
+            c = Marked(c, x, y, z, 9, 0.2, 506, true, C(184, 172, 152), 0.7);
             double frost = Step(0.91, 0.97, Math.Abs(y) + region * 0.15);
             if (frost > 0.5) { c = Mix(c, C(214, 220, 226), frost); biome = 4; }
             return Point(height, c, biome);
@@ -328,7 +341,7 @@ namespace PhoenixTex
             Colour ice = Mix(C(224, 204, 196), C(240, 228, 220), id);
             ice = Mix(ice, C(184, 160, 156), seamLine);
             Colour tholin = Mix(C(88, 44, 36), C(140, 84, 60), Step(-0.1, 0.35, Noise.Fbm(x * 5, y * 5, z * 5, 4, 607)));
-            tholin = Mix(tholin, C(188, 160, 140), Math.Max(0, crater) * 2);
+            tholin = Marked(tholin, x, y, z, 8, 0.5, 604, true, C(206, 172, 150), 0.9);
             Colour c = Mix(tholin, ice, plain);
             int biome = plain > 0.5 ? 0 : 1;
             if (inside > 0.35 && plain < 0.5) biome = 2;

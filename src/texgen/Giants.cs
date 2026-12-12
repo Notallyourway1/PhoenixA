@@ -169,7 +169,142 @@ namespace PhoenixTex
             c = Shade(c, 1 + (0.13 * streak + 0.05 * mottle) * look.Contrast);
             c = Mix(c, Pal(look.Palette, 5), eye * 0.85);
             c = Mix(c, Pal(look.Palette, 6), ring * 0.7);
+            if (look.Mark.Length > 0) c = Signature_(look, c, x, y, z, curl, qx);
             r = Byte(c.R); g = Byte(c.G); b = Byte(c.B);
+        }
+
+        // an oval storm at (latitude, longitude): 1 in its middle .. 0 outside; turn and d for drawing inside it
+        static double Oval(double x, double y, double z, double latitude, double longitude, double wide, double tall,
+                           out double d, out double turn)
+        {
+            double cl = Math.Cos(latitude), cx = cl * Math.Cos(longitude), cy = Math.Sin(latitude), cz = cl * Math.Sin(longitude);
+            double east = -Math.Sin(longitude) * x + Math.Cos(longitude) * z;
+            double north = -Math.Sin(latitude) * Math.Cos(longitude) * x + cl * y - Math.Sin(latitude) * Math.Sin(longitude) * z;
+            if (x * cx + y * cy + z * cz < 0) { d = 9; turn = 0; return 0; }
+            double u = east / wide, v = north / tall;
+            d = Math.Sqrt(u * u + v * v);
+            turn = Math.Atan2(v, u);
+            return Step(1.08, 0.86, d);
+        }
+
+        // The one thing each giant shows that no other does.
+        static Colour Signature_(GiantLook look, Colour c, double x, double y, double z, double curl, double qx)
+        {
+            double lat = Math.Asin(Math.Max(-1, Math.Min(1, y))), turn = Math.Atan2(z, x), d, a;
+            Colour dark = Pal(look.Palette, 0), mid = Pal(look.Palette, 1), light = Pal(look.Palette, 3), white = C(255, 252, 244);
+            double from = 2 * Math.PI * Noise.Unit(5, 5, 5, look.Seed);
+            switch (look.Mark)
+            {
+                case "great spot":          // one storm wider than a world, with arms inside it
+                {
+                    double in_ = Oval(x, y, z, -0.38, from, 0.46, 0.26, out d, out a);
+                    if (in_ > 0)
+                    {
+                        double arms = 0.5 + 0.5 * Math.Sin(2 * a + d * 15 + 3 * curl);
+                        Colour storm = Mix(Pal(look.Palette, 6), light, arms * (0.35 + 0.65 * d));
+                        c = Mix(c, Mix(storm, Pal(look.Palette, 5), Step(0.35, 0.0, d)), in_);
+                    }
+                    double collar = Math.Exp(-(d - 1.18) * (d - 1.18) / 0.008);
+                    return Mix(c, white, collar * 0.45);
+                }
+                case "dark spot":           // a dark oval with a bright cloud riding its edge
+                {
+                    double ragged = 0.10 * qx + 0.09 * curl;
+                    double hole = Oval(x, y + ragged, z, -0.32, from, 0.34, 0.17, out d, out a);
+                    if (hole > 0)
+                    {
+                        double arms = 0.5 + 0.5 * Math.Sin(2 * a + d * 9 + 5 * curl);
+                        c = Mix(c, Shade(Mix(dark, mid, arms * 0.35 * d), 0.6 + 0.25 * d), hole * 0.85);
+                    }
+                    double cloud = Oval(x, y + ragged, z, -0.53, from + 0.14, 0.32, 0.06, out d, out a);
+                    double wisps = Clamp(0.45 + 2.4 * Noise.Fbm(x * 8, y * 30, z * 8, 4, look.Seed + 33));
+                    return Mix(c, white, cloud * wisps * 0.85);
+                }
+                case "polar hexagon":       // a six-sided jet round the north pole
+                {
+                    double rho = Math.PI / 2 - lat, sector = Math.PI / 3;
+                    double local = turn - sector * Math.Floor(turn / sector) - sector / 2;
+                    double edge = 0.46 * Math.Cos(sector / 2) / Math.Cos(local);
+                    rho += 0.022 * curl + 0.012 * qx;            // the jet meanders a little
+                    if (rho > edge * 1.35) return c;
+                    c = Mix(c, Mix(dark, mid, 0.35 + 0.5 * curl), Step(edge + 0.03, edge - 0.03, rho) * 0.75);
+                    c = Mix(c, light, Math.Exp(-(rho - edge) * (rho - edge) / 0.0016) * Clamp(0.42 + 1.3 * curl));
+                    return Mix(c, white, Step(0.11, 0.02, rho) * 0.45);
+                }
+                case "string of pearls":    // white ovals one after another round one latitude
+                {
+                    for (int k = 0; k < 11; k++)
+                    {
+                        double at = from + k * 2 * Math.PI / 11 + (Noise.Unit(k, 6, 0, look.Seed) - 0.5) * 0.18;
+                        double size = 0.055 + 0.035 * Noise.Unit(k, 7, 0, look.Seed);
+                        double in_ = Oval(x, y, z, -0.60, at, size * 1.35, size, out d, out a);
+                        double rim = Math.Exp(-(d - 1.25) * (d - 1.25) / 0.02);
+                        c = Mix(c, dark, rim * 0.6);
+                        c = Mix(c, white, in_ * (0.85 + 0.15 * Math.Sin(a + d * 8)));
+                    }
+                    return c;
+                }
+                case "outbreak":            // one storm that has spread its white churn right round the world
+                {
+                    double band = Step(0.17, 0.05, Math.Abs(lat - 0.42 + 0.06 * qx));
+                    double behind = turn - from; behind -= 2 * Math.PI * Math.Floor(behind / (2 * Math.PI));
+                    double churn = Step(-0.15, 0.30, curl + 0.12 * Math.Sin(9 * turn + 30 * lat));
+                    c = Mix(c, white, band * churn * (0.9 - 0.45 * behind / (2 * Math.PI)));
+                    double head = Oval(x, y, z, 0.42, from, 0.22, 0.15, out d, out a);
+                    return Mix(c, Mix(light, white, 0.5 + 0.5 * Math.Sin(a * 2 + d * 11 + 6 * curl)), head * Clamp(0.8 + curl));
+                }
+                case "festoons":            // dark hooks trailing off the middle belt
+                {
+                    double hang = lat - 0.04 + 0.03 * qx;
+                    c = Mix(c, light, Step(0.28, 0.08, Math.Abs(hang + 0.07)) * 0.32);
+                    double reach = Step(-0.19, -0.09, hang) * Step(0.14, 0.06, hang);
+                    double hook = Math.Sin(14 * turn + 24 * hang + 80 * hang * hang + 3.5 * curl);
+                    double knot = Math.Exp(-(hang - 0.11) * (hang - 0.11) / 0.0012);
+                    c = Mix(c, Shade(dark, 0.7), Step(0.35, 0.85, hook) * reach * 0.95);
+                    return Mix(c, Shade(dark, 0.6), knot * Step(-0.3, 0.6, Math.Sin(14 * turn + 3.1 + 3 * curl)) * 0.9);
+                }
+                case "twin spots":          // two storms of different colours, circling close
+                {
+                    for (int k = 0; k < 2; k++)
+                    {
+                        double in_ = Oval(x, y, z, 0.30 - 0.13 * k, from + 0.62 * k, 0.24 - 0.05 * k, 0.15 - 0.03 * k, out d, out a);
+                        if (in_ > 0) c = Mix(c, Mix(k == 0 ? light : Shade(dark, 0.6), k == 0 ? Pal(look.Palette, 5) : mid,
+                                                    0.5 + 0.5 * Math.Sin(a * 2 + d * 12)), in_);
+                        c = Mix(c, white, Math.Exp(-(d - 1.2) * (d - 1.2) / 0.01) * 0.35);
+                    }
+                    return c;
+                }
+                case "chevrons":            // slanted bars pointing along the equator
+                {
+                    double band = Step(0.24, 0.14, Math.Abs(lat));
+                    if (!(band > 0)) return c;
+                    double run = 17 * turn / (2 * Math.PI) + Math.Abs(lat) * 3.4 + 0.45 * curl + 0.25 * qx + 0.3 * Math.Sin(3 * turn + from);
+                    double bar = Math.Sin(2 * Math.PI * run);
+                    double here = band * Clamp(0.85 + 1.8 * Noise.Fbm(x * 3, y * 7, z * 3, 4, look.Seed + 35));
+                    c = Mix(c, Shade(dark, 0.75), Step(0.25, 0.9, bar) * here * 0.82);
+                    return Mix(c, light, Step(0.25, 0.9, -bar) * here * 0.55);
+                }
+                case "polar whirl":         // one great spiral winding into the north pole
+                {
+                    double rho = Math.PI / 2 - lat;
+                    if (rho > 0.95) return c;
+                    double reach = Step(0.95, 0.55, rho);
+                    double arm = Math.Sin(3 * turn + 11 * Math.Log(rho + 0.05) + 2.2 * curl);
+                    c = Mix(c, white, Step(0.15, 0.95, arm) * reach * 0.8);
+                    c = Mix(c, Shade(dark, 0.8), Step(0.15, 0.95, -arm) * reach * 0.75);
+                    c = Mix(c, white, Math.Exp(-(rho - 0.13) * (rho - 0.13) / 0.0014) * 0.8);
+                    return Mix(c, Shade(dark, 0.5), Step(0.11, 0.06, rho));
+                }
+                case "two faces":           // the north dim and cold in colour, the south bright, a wavy front between
+                {
+                    double front = lat - 0.06 - 0.07 * Math.Sin(5 * turn) - 0.22 * curl - 0.10 * qx;
+                    double north = Step(-0.06, 0.06, front);
+                    c = Mix(c, Shade(Mix(c, dark, 0.45), 0.72), north);
+                    c = Mix(c, Mix(c, light, 0.30), 1 - north);
+                    return Mix(c, light, Math.Exp(-front * front / 0.0016) * Clamp(0.35 + 1.4 * curl) * 0.55);
+                }
+            }
+            return c;
         }
 
         // ---- Ignavar: crimson and gold ----

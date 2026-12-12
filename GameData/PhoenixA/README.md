@@ -27,7 +27,10 @@ When updating, delete the old `GameData/PhoenixA` first.
   close-up terrain
 - [blackrack's volumetric clouds](https://www.patreon.com/blackrack) (paid): 3D clouds, drifting storms and lightning.
   The free [EVE Redux](https://github.com/LGhassen/EnvironmentalVisualEnhancements/releases) gives only flat clouds
-  on Nidelle and Cinerath
+  on the worlds with ground
+- [Firefly](https://github.com/M1rageDev/Firefly/releases): reentry plasma in the colours of each world's air
+- [Realistic Volumetric Aurorae](https://github.com/HereComesTheBoom69/KSP-Realistic-Volumetric-Aurorae/releases):
+  auroras on the giants and living worlds
 
 ## Seeing it
 The surest places are the tracking station and orbit. From Kerbin it is in the southern sky: a bright core with
@@ -38,6 +41,9 @@ nucleus stars as a small cluster round the core. By day it is dimmed to about a 
 The **Phoenix A Gate** orbits Kerbin at 65,000 km. Pass within about 30 km of it, slowly.
 Your speed relative to the gate carries over to the other side.
 
+Each gate shows as a slowly beating point of its own colour from far off. Closer in, a rim of bent light frames the
+view of the other side, with gas spiralling down into it and sparks falling after.
+
 | Gate | Leads to |
 |---|---|
 | Phoenix A Gate (Kerbin) | Ignavar |
@@ -46,6 +52,17 @@ Your speed relative to the gate carries over to the other side.
 | Calivarn Gate | Cinerath |
 | Cinerath Gate | Vigilorn |
 | Vigilorn Gate | Ignavar |
+
+Four more gates in Ignavar's sky open one-way roads to the outer systems. Each road visits three stars and comes home:
+
+| Gate at Ignavar | Road |
+|---|---|
+| Azure Gate (240,000 km) | A1, F1, F2, back to Ignavar |
+| Gold Gate (280,000 km) | Y1, Y2, K1, back to Ignavar |
+| Amber Gate (320,000 km) | K2, K3, C1, back to Ignavar |
+| Crimson Gate (360,000 km) | M2, M3, M4, back to Ignavar |
+
+Each outer star's gate orbits it between its worlds, so you arrive in orbit round that star.
 
 To look around without flying: Alt+F12, Cheats, Set Orbit, and pick a body.
 With CommNet switched on, probes have no signal out there; use crew.
@@ -62,10 +79,18 @@ With CommNet switched on, probes have no signal out there; use crew.
 | Vigilorn | frozen outer world (outermost) |
 
 ## Stars of the nucleus
-21 stars, modelled on what is seen around real supermassive black holes. From the planets they show
-as coloured glints; the stretched orbits are for map view and the tracking station. They move as
-slowly as real ones: the quickest takes about 1,500 Kerbin years per orbit. There are no gates to
-them; use Set Orbit to visit.
+33 stars, modelled on what is seen around real supermassive black holes. Each has its own face when you are close
+enough to see it: granules and spot groups on stars like the Sun, a few huge boiling cells on the giants, a clean
+blazing disk on the hot ones, all darker and redder towards the edge, and slowly turning. From the planets the
+distant ones show as coloured glints. Orbits are as slow as real ones.
+
+Up close a face is alive. A bright network creeps across it so that it seems to boil, light spills over its edge, and
+on the cooler stars a red fringe of small jets flickers there. Spot groups have dark half-shadows, arches of glowing
+gas stand from spot to spot, and now and then a flare blazes up and dies away. The magnetar shows the loops of its
+field turning with it and a beam from each magnetic pole.
+
+The two close pairs trade gas. Where the winds of E1 and E1b run into each other stands a glowing, churning front,
+and X1b pours a stream of gas across to the black hole X1, which winds in round it.
 
 | Stars | What they are | Orbits |
 |---|---|---|
@@ -79,11 +104,38 @@ them; use Set Orbit to visit.
 | PXA-P1 | magnetar, flashes every 3.76 s | stretched |
 | PXA-W1 | white dwarf | stretched |
 | PXA-X1, X1b | small black hole feeding on a star | stretched |
+| PXA-A1, F1, F2 | white and yellow-white stars | the outer cluster, nearly circular |
+| PXA-Y1, Y2 | yellow stars like the Sun | the outer cluster |
+| PXA-K1, K2, K3 | two orange dwarfs and an orange subgiant | the outer cluster |
+| PXA-M2, M3, M4 | flaring red dwarfs | the outer cluster |
+| PXA-C1 | a carbon star, deep red | the outer cluster |
 
 ## Worlds of the stars
-Six stars have worlds (15 planets and moons, and one comet). Each star lights its own, so they are lit like Kerbin is, though
-the black hole's glow also reaches this far. Use Set Orbit to visit; there are no gates.
+Eighteen stars have worlds: 58 planets and moons, one of them a comet. Each star lights its own.
 
+Every one has its own map. Rocky worlds carry two landmarks in a mix no other has (great rifts, ringed impact basins,
+ray craters, lone volcanoes, ice spirals, canyon mazes and more), each living world has its own layout of land and sea,
+and every giant shows something the others lack, from a hexagon at one pole to a single storm wider than a planet.
+
+### The outer systems (reached by the four roads)
+| Star | Worlds (moons after their planet) |
+|---|---|
+| PXA-A1 | Haskel, a glazed black rock; Pellorin, a dark wine-red giant, with Ysmere |
+| PXA-F1 | Corvenne, red mesas; **Maubrel**, blue seas and teal forests; Ostrey, a ringed golden giant, with Quenby |
+| PXA-F2 | Delvaro, straw dunes; Sivrane, a steel-blue giant, with Hollin |
+| PXA-Y1 | Kethra, a baked rock; **Brisael**, the most home-like; Vandrel, a ringed rose giant, with Oriq and **Lumeth** |
+| PXA-Y2 | Gresk, dark canyons; **Faruna**, olive coasts; Nimbari, white ice split by one vast chasm |
+| PXA-K1 | Solvash, dunes under orange haze; **Irrel**, permanent autumn; Morvath, an olive giant, with Caddoc |
+| PXA-K2 | Arvund, slate craters; **Zephrine**, almost all ocean; Duskel, rose-stained ice |
+| PXA-K3 | Hethrin, lava under sulphur skies; Olvarre, an ember-red giant, with Skerrow |
+| PXA-M2 | Rukmar, blood-red lava; **Yselde**, crimson forests; Torvik, grey-green ice; Embrel, a red cinder |
+| PXA-M3 | Azrik, glowing from the tides; Belune, mauve dunes; **Corrim**, black vegetation; Dathe and Enniv, ice |
+| PXA-M4 | Voshti, tar pools; Wenlo, sea-green ice |
+| PXA-C1 | Ghorran, falling soot; Maelith, a ringed violet giant, with Nokta |
+
+**Bold** worlds have breathable air and seas.
+
+### The first six stars (use Set Orbit; no gates)
 | Star | World | What it is |
 |---|---|---|
 | PXA-R1 (old orange giant) | Veshtal | melted, tidally locked world of lava rivers |
@@ -110,22 +162,24 @@ the black hole's glow also reaches this far. Use Set Orbit to visit; there are n
 - nebulae round PXA-V1 (two lobes), PXA-W1 (a ring holding its worlds) and PXA-G1 (a dust cocoon);
 - boiling-off tails on Ixmeru and the comet Skeldrin, and aurorae on Quillara and Aldwen.
 
-## With Scatterer and volumetric clouds installed
-Six worlds have air: Ignavar, Quillara, Brevane, Aldwen, Cinerath and Nidelle.
-- **Scatterer** (`Configs/Scatterer.cfg`): a sky and glowing limb for each, lit by that world's own star, a sea on
-  Nidelle and eclipses from the moons. It needs a Scatterer config pack, such as StockScattererConfigs. The first load
-  after installing takes longer while Scatterer works out the new skies.
-- **EVE** (`Configs/Clouds.cfg`): broken weather over Nidelle, a thin ice haze over Cinerath, a deep banded deck on
-  each giant, and eclipse shadows. On the giants the cloud drifts in jets, swirls round the great storms and flashes
-  with (silent) lightning, most of all in those storms. The volumetric clouds need blackrack's volumetric EVE; the
-  free EVE draws only the flat layers of Nidelle and Cinerath. The giants' decks show only in flight, from 3,200 km
-  up on Aldwen to 7,800 km on Quillara: from the map and the tracking station you see the planet's own bands.
-
-## With Parallax Continued installed
-All 19 worlds with ground get close-up terrain (`Configs/Parallax.cfg`): textured, bumpy rock, dust, sand, gravel, ice,
-snow, soil, lava crust or soot, laid by height and slope and coloured by each world's own map. The textures are the
-pack's own (about 40 MB). Terrain only: no rocks or plants.
-
+## With the visual mods installed
+Each of these loads only if its mod is there.
+- **Scatterer** (Configs/Scatterer*.cfg): a sky and glowing limb for every world with air (29 of them), each lit by
+  its own star, seas on the living worlds and Nidelle, and eclipses from moons. It needs a Scatterer config pack, such
+  as StockScattererConfigs. The first load after installing takes longer while Scatterer works out the new skies.
+- **blackrack's volumetric clouds, V5** (Configs/Clouds*.cfg): water weather over the living worlds (with silent
+  lightning over most), thin dust and ice over the cold ones, heavy overcast under the thick atmospheres, a deep banded
+  deck with drifting storms and lightning on every giant, and eclipse shadows. The free EVE draws only the flat layers.
+  The giants' decks show only in flight.
+- **Parallax Continued** (Configs/Parallax.cfg, Scatters.cfg): close-up terrain on all 54 worlds with ground, textured
+  by height and slope, coloured by each world's own map, and each with a mix of ground no other world has. On it stand
+  that world's own structures: basalt columns, chimneys, arches, crystal clusters, ice blades, rock spires and more,
+  with its own small stones underfoot, and trees, mushrooms and stranger plants on the living worlds. The large ones
+  are solid. If the frame rate drops, lower the scatter density in Parallax Continued's settings.
+- **Firefly** (Configs/Firefly.cfg): orange-violet reentry in breathable air, rose in thin carbon dioxide, yellow in
+  thick air, pink-violet on the giants.
+- **Realistic Volumetric Aurorae** (Configs/Aurora.cfg): auroras on the giants and the living worlds, brightest
+  under the red dwarfs.
 ## The jets
 Beyond the hole the jets flare out and then narrow to a cone, the one coming towards you is brighter than the one
 going away, their walls shine more than their middle and are full of twisting wisps, a knotted spine runs down the
@@ -143,11 +197,19 @@ carry a flickering knot of hot gas over and under their disks. Come close to a b
 lens (starburst, streak, ghost images, a faint rainbow ring); the rays and ring fade away once you are close enough to
 see its face. Planets and moons in the way hide it. Kerbol is untouched.
 `coronaBrightness` and `flareBrightness` in `Configs/Sky.cfg` set their strength; 0 turns either off.
+`coronaBrightness` also sets the glow at a star's edge, its fringe, arches and flares, the magnetar's field and the gas
+between the close pairs.
+
+## Solar wind
+Every star blows a wind of its own: streaks of gas leaving it in all directions, gathered into spiral streams by the
+star's turning, and now and then a cloud thrown off behind a bright front. Wolf-Rayets and hot stars blow hard and
+fast, red giants slowly and thickly, red dwarfs erupt often. It shows once you are near enough for it to spread
+across a degree or so. It is a picture only: it does not push or heat a ship.
 
 ## The wider sky, and the giants
 Inside the nucleus the sky is crowded with stars, thickening towards the black hole (they are too many to be
 bodies: points you cannot fly to). From Kerbin the host galaxy shows its star clouds, dust lanes, globular clusters
-and neighbouring galaxies. The four gas giants have curling bands, eddies and polar storms; Ignavar and Brevane have
+and neighbouring galaxies. The eleven gas giants have curling bands, eddies and polar storms; five of them have
 rings (looks only: you can fly through them). Polar ice on the rocky worlds has torn edges.
 `fieldBrightness` and `galaxyBrightness` in `Configs/Sky.cfg` set the strength of the two skies.
 
@@ -156,13 +218,15 @@ Some sun flare packs keep Kerbol's flare at the same strength at any distance. T
 5e13 m from Kerbol, well beyond the outermost stock planet, and leaves a faint star. Turn this off with
 `dimDistantKerbol = false` in `Configs/Sky.cfg`.
 
-## Settings`Configs/Sky.cfg`: brightness of jets, lobes, galaxy, core and stars, and `standIn = auto|always|never`
+## Settings
+`Configs/Sky.cfg`: brightness of jets, lobes, galaxy, core, stars, solar wind and gates (`windBrightness`,
+`gateBrightness`), `starSurfaces = true|false` (the stars' own faces), and `standIn = auto|always|never`
 (the simpler black hole drawn when the real one is too far away for the game's camera). `auto` leaves Phoenix A
 to Stellar Effects when that is installed; if you switch off or remove Phoenix A's black hole in Stellar Effects' window, use `always`.
 
 ## If something odd shows up near the black hole
 Press Ctrl+Shift+F10 (map view, tracking station, flight or space centre). Each press steps through:
-everything, nothing, no stand-in black hole, no jets, no filaments, no stars, no Unity prefabs, no coronas or lens flares; a message names the
+everything, nothing, no stand-in black hole, no jets, no filaments, no stars, no Unity prefabs, no coronas or lens flares, no solar wind or wormhole effects; a message names the
 step and KSP.log gets a `[PhoenixSky]` line. If the odd shape is still there with "nothing", it is
 drawn by the game or another mod, not this one.
 

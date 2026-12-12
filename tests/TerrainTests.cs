@@ -42,7 +42,7 @@ public static class TerrainTests
     public static void EveryWorldWithGroundGetsTerrain()
     {
         Dictionary<string, CfgNode> ground = GroundWorlds(), terrain = Terrains(Cfg());
-        Check.True(ground.Count == 19, "19 worlds have ground, found " + ground.Count);
+        Check.True(ground.Count == 54, "54 worlds have ground, found " + ground.Count);
         Check.True(terrain.Count == ground.Count, "terrain entries " + terrain.Count);
         foreach (string body in ground.Keys) Check.True(terrain.ContainsKey(body), body + " has Parallax terrain");
     }

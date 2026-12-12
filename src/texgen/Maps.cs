@@ -4,8 +4,26 @@ namespace PhoenixTex
 {
     public static class Maps
     {
+        public delegate void Paint(double x, double y, double z, out byte r, out byte g, out byte b);
+
+        // The colour of one pixel, as the average of four points spread across it: edges (coasts, cracks, cloud swirls)
+        // come out smooth instead of stepped. Heights and biomes are still taken at the pixel's centre.
+        public static void Colour(Paint paint, int i, int j, int width, int height, out byte r, out byte g, out byte b)
+        {
+            int red = 2, green = 2, blue = 2;                       // so that the division below rounds
+            for (int k = 0; k < 4; k++)
+            {
+                double x, y, z;
+                byte pr, pg, pb;
+                Direction(i + (k % 2 - 0.5) * 0.5, j + (k / 2 - 0.5) * 0.5, width, height, out x, out y, out z);
+                paint(x, y, z, out pr, out pg, out pb);
+                red += pr; green += pg; blue += pb;
+            }
+            r = (byte)(red / 4); g = (byte)(green / 4); b = (byte)(blue / 4);
+        }
+
         // Pixel centre of an equirectangular map to a unit vector; row 0 is the north pole.
-        public static void Direction(int i, int j, int width, int height, out double x, out double y, out double z)
+        public static void Direction(double i, double j, int width, int height, out double x, out double y, out double z)
         {
             double lon = (i + 0.5) / width * 2 * Math.PI;
             double lat = Math.PI / 2 - (j + 0.5) / height * Math.PI;
@@ -93,6 +111,9 @@ namespace PhoenixTex
         public static byte[] RingStrip(string planet, int width, int height)
         {
             bool broad = planet == "Ignavar";
+            // the other ringed giants: ringlets like Brevane's, shifted and tinted to each
+            GiantLook look = planet == "Ignavar" || planet == "Brevane" ? null : Worlds.LookOf(planet);
+            double slide = look == null ? 0 : (look.Seed % 100) / 100.0 * 0.12 - 0.06;
             byte[] rgba = new byte[width * height * 4];
             for (int i = 0; i < width; i++)
             {
@@ -118,13 +139,19 @@ namespace PhoenixTex
                     alpha = 0.045;
                     for (int k = 0; k < ringlets.GetLength(0); k++)
                     {
-                        double d = (u - ringlets[k, 0]) / ringlets[k, 1];
+                        double d = (u - ringlets[k, 0] - (k % 2 == 0 ? slide : -slide)) / ringlets[k, 1];
                         alpha += ringlets[k, 2] * Math.Exp(-d * d);
                     }
                     alpha *= 1 + 0.35 * fine;
                     red = 168 + 50 * tone + 20 * fine;
                     green = 192 + 40 * tone + 20 * fine;
                     blue = 214 + 26 * tone + 16 * fine;
+                    if (look != null)
+                    {
+                        red = look.Palette[9] * 0.85 + 40 * tone + 20 * fine;
+                        green = look.Palette[10] * 0.85 + 40 * tone + 20 * fine;
+                        blue = look.Palette[11] * 0.85 + 30 * tone + 16 * fine;
+                    }
                 }
                 alpha = Math.Min(0.92, Math.Max(0, alpha)) * Smooth(0.0, 0.05, u) * (1 - Smooth(0.93, 1.0, u));
                 for (int j = 0; j < height; j++)

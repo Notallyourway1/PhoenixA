@@ -28,6 +28,11 @@ namespace PhoenixTex
                 byte[] grey = new byte[width * height * 4];
                 float[] heights = new float[width * height];
                 World world = w;
+                Maps.Paint paint = delegate(double x2, double y2, double z2, out byte pr, out byte pg, out byte pb)
+                {
+                    SurfacePoint at = world.Sample(x2, y2, z2);
+                    pr = at.R; pg = at.G; pb = at.B;
+                };
                 Parallel.For(0, height, delegate(int j)
                 {
                     double x, y, z;
@@ -36,7 +41,8 @@ namespace PhoenixTex
                         Maps.Direction(i, j, width, height, out x, out y, out z);
                         SurfacePoint s = world.Sample(x, y, z);
                         int o = (j * width + i) * 4;
-                        colour[o] = s.R; colour[o + 1] = s.G; colour[o + 2] = s.B; colour[o + 3] = 255;
+                        Maps.Colour(paint, i, j, width, height, out colour[o], out colour[o + 1], out colour[o + 2]);
+                        colour[o + 3] = 255;
                         heights[j * width + i] = (float)s.Height;
                         byte v = (byte)(s.Height * 255 + 0.5);
                         grey[o] = v; grey[o + 1] = v; grey[o + 2] = v; grey[o + 3] = 255;
@@ -57,29 +63,29 @@ namespace PhoenixTex
                     }
                 });
 
-                Save(Path.Combine(dir, w.Name + "_Color.png"), colour, width, height, false);
+                SaveDds(Path.Combine(dir, w.Name + "_Color"), colour, width, height, Dds.Format.Dxt1);
                 Save(Path.Combine(dir, w.Name + "_Height.png"), grey, width, height, false);
-                Save(Path.Combine(dir, w.Name + "_Normal.png"),
-                     Maps.NormalMap(heights, width, height, w.Deformity, w.Radius, 1.6), width, height, true);
+                SaveDds(Path.Combine(dir, w.Name + "_Normal"),
+                        Maps.NormalMap(heights, width, height, w.Deformity, w.Radius, 1.6), width, height, Dds.Format.Dxt5);
                 Save(Path.Combine(dir, w.Name + "_Biomes.png"), biomes, bw, bh, false);
-                previews.Add(Path.Combine(dir, w.Name + "_Color.png"));
+                previews.Add(Thumb(w.Name, colour, width, height));
                 Console.WriteLine("world " + w.Name + " done");
             }
 
             if (only == null || only.Contains("Ignavar"))
             {
-                Gas(dir);
-                previews.Add(Path.Combine(dir, "Ignavar_Color.png"));
+                previews.Add(Gas(dir));
             }
             foreach (PlanetSpec p in Systems.Planets)
             {
                 if (p.Kind != "Giant" || (only != null && !only.Contains(p.Name))) continue;
-                Giant(dir, p);
-                previews.Add(Path.Combine(dir, p.Name + "_Color.png"));
+                previews.Add(Giant(dir, p));
             }
 
-            // the rings of two giants
-            foreach (string ringed in new string[] { "Ignavar", "Brevane" })
+            // the giants' rings
+            List<string> ringedGiants = new List<string> { "Ignavar" };
+            foreach (PlanetSpec p in Systems.Planets) if (p.Giant != null && p.Giant.RingOuter > 0) ringedGiants.Add(p.Name);
+            foreach (string ringed in ringedGiants)
                 if (only == null || only.Contains(ringed))
                     Save(Path.Combine(dir, "Ring_" + ringed + ".png"), Maps.RingStrip(ringed, 2048, 8), 2048, 8, true);
 
@@ -88,6 +94,13 @@ namespace PhoenixTex
                 string cfg = Path.Combine(args[1], "Planets.cfg");
                 File.WriteAllText(cfg, Systems.Config().Replace("\r\n", "\n"), new System.Text.UTF8Encoding(false));
                 Console.WriteLine("config " + cfg);
+                foreach (KeyValuePair<string, string> mod in ModConfigs.All())
+                {
+                    File.WriteAllText(Path.Combine(args[1], mod.Key), mod.Value, new System.Text.UTF8Encoding(false));
+                    Console.WriteLine("config " + mod.Key);
+                }
+                File.WriteAllText(Path.Combine(args[1], "Scatters.cfg"), Scatters.Config(), new System.Text.UTF8Encoding(false));
+                Console.WriteLine("config Scatters.cfg");
                 string parallax = Path.Combine(args[1], "Parallax.cfg");
                 File.WriteAllText(parallax, Terrain.Config(), new System.Text.UTF8Encoding(false));
                 Console.WriteLine("config " + parallax);
@@ -107,6 +120,20 @@ namespace PhoenixTex
                 CausticMap(dir);
             }
             if (only == null || only.Contains("Terrain")) TerrainTextures(dir);
+            if (only == null || only.Contains("Structures"))
+            {
+                Scatters.WriteModels(Path.GetFullPath(Path.Combine(dir, "..", "..", "Models", "Structures")));
+                Scatters.WriteAtlases(Path.Combine(dir, "Flora"));
+                Console.WriteLine("structures done");
+            }
+            if (only == null || only.Contains("Stars"))
+            {
+                string stars = Path.Combine(dir, "Stars");
+                Directory.CreateDirectory(stars);
+                foreach (string name in StarFaces.Names)
+                    Save(Path.Combine(stars, name + ".png"), StarFaces.Map(name, StarFaces.Width, StarFaces.Height), StarFaces.Width, StarFaces.Height, false);
+                Console.WriteLine("star faces done");
+            }
 
             Sheet(previews, Path.Combine(Path.GetTempPath(), "phoenixa-build", "preview.png"));
             return 0;
@@ -115,12 +142,12 @@ namespace PhoenixTex
         // Coverage and type maps for the volumetric clouds, and for worlds with a surface their picture from orbit.
         static void CloudMaps(string dir)
         {
-            const int width = 2048, height = 1024;
             string folder = Path.Combine(dir, "Clouds");
             Directory.CreateDirectory(folder);
             foreach (CloudSpec spec in Clouds.All)
             {
                 CloudSpec c = spec;
+                int width = c.Width, height = c.Width / 2;
                 byte[] cover = new byte[width * height * 4];
                 byte[] kind = new byte[width / 2 * (height / 2) * 4];   // which cloud type changes slowly: half the size
                 byte[] orbit = new byte[width * height * 4];
@@ -147,20 +174,19 @@ namespace PhoenixTex
                         kind[o] = k; kind[o + 1] = k; kind[o + 2] = k; kind[o + 3] = 255;
                     }
                 });
-                Save(Path.Combine(folder, c.Name + "_Coverage.png"), cover, width, height, false);
-                Save(Path.Combine(folder, c.Name + "_Type.png"), kind, width / 2, height / 2, false);
-                if (c.OverGround) Save(Path.Combine(folder, c.Name + "_Orbit.png"), orbit, width, height, true);
+                SaveDds(Path.Combine(folder, c.Name + "_Coverage"), cover, width, height, Dds.Format.Bc4);
+                SaveDds(Path.Combine(folder, c.Name + "_Type"), kind, width / 2, height / 2, Dds.Format.Bc4);
+                if (c.OverGround) SaveDds(Path.Combine(folder, c.Name + "_Orbit"), orbit, width, height, Dds.Format.Dxt5);
                 // which way a giant's cloud drifts; a PNG named .truecolor, which the game does not compress
                 GiantLook look = Worlds.LookOf(c.Name);
                 if (look != null) Save(Path.Combine(folder, c.Name + "_Flow.truecolor"), Worlds.FlowMap(look, width, height), width, height, false);
                 Console.WriteLine("clouds " + c.Name + " done");
             }
 
-            // the lightning sheet, bottom row first: that is the way round KSP reads a DDS
+            // the lightning sheet
             const int cell = 512, across = cell * 4, down = cell * 3;
-            byte[] bolts = Bolts.Sheet(cell, 4, 3, 5201), flipped = new byte[bolts.Length];
-            for (int j = 0; j < down; j++) Buffer.BlockCopy(bolts, j * across * 4, flipped, (down - 1 - j) * across * 4, across * 4);
-            File.WriteAllBytes(Path.Combine(folder, "LightningBolts.dds"), Dds.Dxt5(flipped, across, down));
+            byte[] bolts = Bolts.Sheet(cell, 4, 3, 5201);
+            SaveDds(Path.Combine(folder, "LightningBolts"), bolts, across, down, Dds.Format.Dxt5);
         }
 
         // The terrain materials (colour with gloss, and normals), then each style's packed maps: one channel per layer.
@@ -214,31 +240,48 @@ namespace PhoenixTex
                 Console.WriteLine("material " + material + " done");
             }
 
-            foreach (TerrainStyle style in Terrain.Styles)
+            Parallel.ForEach(Terrain.Styles, delegate(TerrainStyle style)
             {
-                // displacement shapes the ground, so it stays full size; blending and shading are soft: half is enough
-                const int half = size / 2;
-                byte[] influence = new byte[half * half * 4];
-                byte[] displacement = new byte[size * size * 4];
-                byte[] occlusion = new byte[half * half * 4];
+                // displacement shapes the ground; blending and shading are soft: half of that is enough
+                const int half = size / 2, quarter = size / 4;
+                byte[] influence = new byte[quarter * quarter * 4];
+                byte[] displacement = new byte[half * half * 4];
+                byte[] occlusion = new byte[quarter * quarter * 4];
                 for (int layer = 0; layer < 4; layer++)
                 {
                     float[] h = heights[style.Layers[layer]];
                     byte[] shade = shadows[style.Layers[layer]];
-                    for (int k = 0; k < size * size; k++) displacement[k * 4 + layer] = (byte)(h[k] * 255 + 0.5);
                     for (int j = 0; j < half; j++)
                         for (int i = 0; i < half; i++)
                         {
-                            int a = j * 2 * size + i * 2, b = a + size, o = (j * half + i) * 4 + layer;
-                            influence[o] = Terrain.Influence(style.Layers[layer], (h[a] + h[a + 1] + h[b] + h[b + 1]) / 4);
-                            occlusion[o] = (byte)((shade[a] + shade[a + 1] + shade[b] + shade[b + 1] + 2) / 4);
+                            int a = j * 2 * size + i * 2, b = a + size;
+                            displacement[(j * half + i) * 4 + layer] = (byte)((h[a] + h[a + 1] + h[b] + h[b + 1]) / 4 * 255 + 0.5);
+                        }
+                    for (int j = 0; j < quarter; j++)
+                        for (int i = 0; i < quarter; i++)
+                        {
+                            float tall = 0;
+                            int dark = 0, o = (j * quarter + i) * 4 + layer;
+                            for (int y = 0; y < 4; y++)
+                                for (int x = 0; x < 4; x++)
+                                {
+                                    int k = (j * 4 + y) * size + i * 4 + x;
+                                    tall += h[k];
+                                    dark += shade[k];
+                                }
+                            influence[o] = Terrain.Influence(style.Layers[layer], tall / 16);
+                            occlusion[o] = (byte)((dark + 8) / 16);
                         }
                 }
-                File.WriteAllBytes(Path.Combine(folder, style.Name + "_Influence.dds"), Dds.Dxt5(influence, half, half));
-                File.WriteAllBytes(Path.Combine(folder, style.Name + "_Displacement.dds"), Dds.Dxt5(displacement, size, size));
-                File.WriteAllBytes(Path.Combine(folder, style.Name + "_Occlusion.dds"), Dds.Dxt5(occlusion, half, half));
-                Console.WriteLine("terrain style " + style.Name + " done");
-            }
+                File.WriteAllBytes(Path.Combine(folder, style.Name + "_Influence.dds"), Dds.Dxt5(influence, quarter, quarter));
+                File.WriteAllBytes(Path.Combine(folder, style.Name + "_Displacement.dds"), Dds.Dxt5(displacement, half, half));
+                File.WriteAllBytes(Path.Combine(folder, style.Name + "_Occlusion.dds"), Dds.Dxt5(occlusion, quarter, quarter));
+            });
+            // the maps the worlds shared by kind, before each had its own
+            foreach (string old in new[] { "Molten", "Frozen", "Cratered", "Dunes", "Carbon", "Rust", "Ocean" })
+                foreach (string packed in new[] { "Influence", "Displacement", "Occlusion" })
+                    File.Delete(Path.Combine(folder, old + "_" + packed + ".dds"));
+            Console.WriteLine("terrain mixes done");
         }
 
         // darker where a point lies below its surroundings (a blur that wraps with the tile)
@@ -281,45 +324,43 @@ namespace PhoenixTex
             Save(Path.Combine(dir, "Caustics.png"), map, size, size, false);
         }
 
-        static void Giant(string dir, PlanetSpec spec)
+        static string Giant(string dir, PlanetSpec spec)
         {
             int width = spec.Width, height = spec.Height;
             byte[] colour = new byte[width * height * 4];
             GiantLook look = spec.Giant;
+            Maps.Paint paint = delegate(double x, double y, double z, out byte r, out byte g, out byte b) { Worlds.Giant(look, x, y, z, out r, out g, out b); };
             Parallel.For(0, height, delegate(int j)
             {
-                double x, y, z;
-                byte r, g, b;
                 for (int i = 0; i < width; i++)
                 {
-                    Maps.Direction(i, j, width, height, out x, out y, out z);
-                    Worlds.Giant(look, x, y, z, out r, out g, out b);
                     int o = (j * width + i) * 4;
-                    colour[o] = r; colour[o + 1] = g; colour[o + 2] = b; colour[o + 3] = 255;
+                    Maps.Colour(paint, i, j, width, height, out colour[o], out colour[o + 1], out colour[o + 2]);
+                    colour[o + 3] = 255;
                 }
             });
-            Save(Path.Combine(dir, spec.Name + "_Color.png"), colour, width, height, false);
+            SaveDds(Path.Combine(dir, spec.Name + "_Color"), colour, width, height, Dds.Format.Dxt1);
             Console.WriteLine("giant " + spec.Name + " done");
+            return Thumb(spec.Name, colour, width, height);
         }
 
-        static void Gas(string dir)
+        static string Gas(string dir)
         {
             const int width = 4096, height = 2048;
             byte[] colour = new byte[width * height * 4];
+            Maps.Paint paint = Worlds.GasGiant;
             Parallel.For(0, height, delegate(int j)
             {
-                double x, y, z;
-                byte r, g, b;
                 for (int i = 0; i < width; i++)
                 {
-                    Maps.Direction(i, j, width, height, out x, out y, out z);
-                    Worlds.GasGiant(x, y, z, out r, out g, out b);
                     int o = (j * width + i) * 4;
-                    colour[o] = r; colour[o + 1] = g; colour[o + 2] = b; colour[o + 3] = 255;
+                    Maps.Colour(paint, i, j, width, height, out colour[o], out colour[o + 1], out colour[o + 2]);
+                    colour[o + 3] = 255;
                 }
             });
-            Save(Path.Combine(dir, "Ignavar_Color.png"), colour, width, height, false);
+            SaveDds(Path.Combine(dir, "Ignavar_Color"), colour, width, height, Dds.Format.Dxt1);
             Console.WriteLine("gas giant done");
+            return Thumb("Ignavar", colour, width, height);
         }
 
         static void Save(string path, byte[] rgba, int width, int height, bool alpha)
@@ -343,6 +384,23 @@ namespace PhoenixTex
                 bmp.UnlockBits(data);
                 bmp.Save(path, ImageFormat.Png);
             }
+        }
+
+        // A compressed texture, from rows that run north to south: path has no extension. KSP and the cloud mod both
+        // take a DDS before a PNG of the same name, and a leftover PNG would only make the download bigger.
+        static void SaveDds(string path, byte[] rgba, int width, int height, Dds.Format format)
+        {
+            File.WriteAllBytes(path + ".dds", Dds.Encode(Dds.Flipped(rgba, width, height), width, height, format));
+            File.Delete(path + ".png");
+        }
+
+        // a copy for the contact sheet, outside the pack
+        static string Thumb(string name, byte[] rgba, int width, int height)
+        {
+            string path = Path.Combine(Path.GetTempPath(), "phoenixa-build", "sheet-" + name + ".png");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            Save(path, rgba, width, height, false);
+            return path;
         }
 
         // Contact sheet for a human to look over; not part of the pack.

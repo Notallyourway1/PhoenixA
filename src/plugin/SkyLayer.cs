@@ -26,6 +26,7 @@ namespace PhoenixSky
             obj = new GameObject("PhoenixSky " + name);
             obj.transform.parent = parent;
             mesh = new Mesh();
+            mesh.indexFormat = IndexFormat.UInt32;      // several stars' worth can share one layer
             mesh.MarkDynamic();
             obj.AddComponent<MeshFilter>().sharedMesh = mesh;
             renderer = obj.AddComponent<MeshRenderer>();

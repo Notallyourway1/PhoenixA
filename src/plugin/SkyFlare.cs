@@ -68,15 +68,15 @@ namespace PhoenixSky
             if (s.Glow > 0)
             {
                 double wide = (0.08 + 0.2 * k) * s.Glow;
-                f.Spot(layers.Glow, px, py, wide, wide, 0, With(tint, 0.5 * k * shimmer));
+                f.Spot(layers.Glow, px, py, wide, wide, 0, With(tint, 0.5 * k * shimmer * (1 - 0.8 * resolved)));
                 double hot = (0.025 + 0.04 * k) * s.Glow;
-                f.Spot(layers.Glow, px, py, hot, hot, 0, With(Rgba.Lerp(tint, white, 0.75f), k * (1 - 0.7 * resolved)));
+                f.Spot(layers.Glow, px, py, hot, hot, 0, With(Rgba.Lerp(tint, white, 0.75f), k * (1 - resolved)));
             }
 
             // the anamorphic streak, with a short hot middle
             Rgba streak = Rgba.Lerp(tint, new Rgba(0.5f, 0.68f, 1f, 1f), 0.5f);
             double length = s.Streak * (0.45 + 0.55 * k) * (0.96 + 0.08 * shimmer);
-            double through = 1 - 0.6 * resolved;
+            double through = 1 - 0.92 * resolved;      // a streak across a face looks like a scratch
             f.Spot(layers.Needle, px, py, length, 0.014 + 0.01 * k, 0, With(streak, 0.6 * k * through));
             f.Spot(layers.Needle, px, py, length * 0.45, 0.006, 0, With(Rgba.Lerp(streak, white, 0.6f), 0.55 * k * shimmer * through));
 

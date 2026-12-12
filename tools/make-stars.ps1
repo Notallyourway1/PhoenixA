@@ -18,6 +18,12 @@ $looks = @{
     DST = @('0.80,0.30,0.18', '0.95,0.46,0.24', '0.35,0.10,0.07', '1.00,0.42,0.26')
     NS  = @('0.84,0.88,1.00', '1.00,1.00,1.00', '0.60,0.66,1.00', '0.80,0.84,1.00')
     WD  = @('0.90,0.94,1.00', '1.00,1.00,1.00', '0.70,0.76,0.95', '0.92,0.95,1.00')
+    A   = @('0.86,0.90,1.00', '0.96,0.97,1.00', '0.72,0.76,0.95', '0.87,0.91,1.00')
+    F   = @('1.00,0.95,0.86', '1.00,0.98,0.94', '0.88,0.80,0.64', '1.00,0.95,0.86')
+    G   = @('1.00,0.88,0.64', '1.00,0.95,0.82', '0.84,0.58,0.28', '1.00,0.90,0.70')
+    KD  = @('1.00,0.74,0.44', '1.00,0.85,0.60', '0.76,0.42,0.17', '1.00,0.77,0.50')
+    MD  = @('1.00,0.55,0.28', '1.00,0.68,0.40', '0.60,0.22,0.09', '1.00,0.60,0.34')
+    C   = @('1.00,0.34,0.13', '1.00,0.50,0.21', '0.43,0.09,0.04', '1.00,0.38,0.17')
     BH  = @('0,0,0', '0,0,0', '0,0,0', '0.70,0.45,1.00')
 }
 
@@ -48,10 +54,25 @@ $stars = @(
     @('P1','PhoenixA',1200,0.70, 119,345,312,2.9,1.4,1500,0.4,5e10,'NS','pulsar',$true, 'A magnetar: a neutron star only a few kilometres across with a colossal magnetic field. It flashes every 3.76 seconds, like the one found near the centre of our galaxy. Worlds circle it.'),
     @('W1','PhoenixA',4000,0.50,  33,255,170,5.0,0.6,9e5,0.01,1e11,'WD','compact',$true, 'A white dwarf: the dense leftover core of a dead star. Worlds circle it.'),
     @('X1','PhoenixA',1800,0.65, 156,182, 28,3.4, 20,5900,0,5e10,'BH','hole',$false, 'A small black hole, the remains of a giant star, drawing gas from its companion into a hot disk.'),
-    @('X1b','PHA_X1',2e9,0.0,     20, 60,  0,1.0,  8,2.78e8,3000,8e8,'B','star',$true, 'The star feeding PXA-X1.')
+    @('X1b','PHA_X1',2e9,0.0,     20, 60,  0,1.0,  8,2.78e8,3000,8e8,'B','star',$true, 'The star feeding PXA-X1.'),
+    # --- the outer cluster: calm, long-lived stars far out, each with worlds (src\texgen\Outer.cs)
+    @('A1','PhoenixA',6400,0.05,  41, 20, 10,0.5,2.1,1.25e8,22,6e11,'A','star',$true, 'A white star of the outer cluster, hotter and brighter than a kerbal sun. Worlds circle it.'),
+    @('F1','PhoenixA',6700,0.08, 118, 95, 60,2.1,1.4,1.0e8,3.2,2.2e11,'F','star',$true, 'A yellow-white star with a living world. Worlds circle it.'),
+    @('F2','PhoenixA',7000,0.03,  72,250,130,4.4,1.25,9.0e7,2.1,1.8e11,'F','star',$true, 'A pale yellow star in the outer cluster. Worlds circle it.'),
+    @('Y1','PhoenixA',6550,0.06, 160,185,200,1.2,1.0,6.96e7,1.0,1.3e11,'G','star',$true, 'A quiet yellow star, the closest thing in the nucleus to home. Worlds circle it.'),
+    @('Y2','PhoenixA',7250,0.04,  25,300,280,3.6,0.92,6.2e7,0.75,1.1e11,'G','star',$true, 'A yellow star a little smaller than its neighbour. Worlds circle it.'),
+    @('K1','PhoenixA',7500,0.07,  99, 60,340,5.4,0.78,5.2e7,0.36,8e10,'KD','star',$true, 'An orange dwarf that will burn for many times the age of the galaxy. Worlds circle it.'),
+    @('K2','PhoenixA',7800,0.05, 135,150, 80,0.9,0.68,4.7e7,0.2,6e10,'KD','star',$true, 'A small orange star. Worlds circle it.'),
+    @('K3','PhoenixA',8050,0.09,  55,330,170,2.7,1.6,3.6e8,14,5e11,'K','star',$true, 'An orange subgiant that has used up its core and begun to swell. Worlds circle it.'),
+    @('M2','PhoenixA',6900,0.02,  12,210,240,5.9,0.4,2.8e7,0.025,5e10,'MD','star',$true, 'A restless red dwarf, spotted and forever flaring. Worlds huddle close round it.'),
+    @('M3','PhoenixA',7600,0.04, 150, 35,310,1.7,0.12,9.5e6,0.004,5e10,'MD','star',$true, 'A tiny red dwarf, barely larger than a giant planet, with five worlds packed around it.'),
+    @('M4','PhoenixA',8300,0.06,  88,130, 20,4.9,0.25,1.9e7,0.011,5e10,'MD','star',$true, 'A dim red dwarf at the edge of the cluster. Worlds circle it.'),
+    @('C1','PhoenixA',8700,0.02,  33,275,100,3.1,2.0,1.5e10,5000,9e12,'C','star',$true, 'A carbon star: an old giant so thick with soot that its light comes out deep red. Worlds circle it.')
 )
 # the sky glint of the objects that give no light of their own (X-ray brightness stand-in)
 $glintOnly = @{ P1 = 200; X1 = 20 }
+# close pairs, set on the smaller star: whose wind its own runs into, or whom its gas pours onto
+$pairs = @{ E1b = "`tshockWith = PHA_E1`n"; X1b = "`tfeeds = PHA_X1`n" }
 
 function N($v) { [string]::Format($inv, '{0:G7}', [double]$v) }
 function Curve($au, $top) {
@@ -66,6 +87,7 @@ $sky = New-Object System.Text.StringBuilder
 $index = 7314
 foreach ($s in $stars) {
     $name, $parent, $sma, $e, $inc, $lan, $argpe, $m0, $mass, $radius, $lum, $soi, $col, $look, $gives, $text = $s
+    if ($name -eq 'A1') { $index = 7351 }          # 7335-7350 belong to the first worlds
     $c = $looks[$col]
     if ($parent -eq 'PhoenixA') { $sma = $sma * $Rs }
     $au = 1.36e10 * [Math]::Sqrt([Math]::Max([double]$lum, 0.01))
@@ -74,7 +96,8 @@ foreach ($s in $stars) {
     $light = $c[3]
     $alt = [Math]::Max([double]$radius, 20000)
     # the kind of animated corona and lens flare the plugin gives it (src\plugin\SkyCorona.cs, GlowStyles)
-    $corona = @{ O = 'hot'; B = 'blue'; WR = 'wolf'; LBV = 'variable'; K = 'orange'; M = 'red'; DST = 'dust'; NS = 'magnetar'; WD = 'dwarf'; BH = 'hole' }[$col]
+    $corona = @{ O = 'hot'; B = 'blue'; WR = 'wolf'; LBV = 'variable'; K = 'orange'; M = 'red'; DST = 'dust'; NS = 'magnetar'; WD = 'dwarf'; BH = 'hole'
+                 A = 'white'; F = 'white'; G = 'yellow'; KD = 'orange'; MD = 'ember'; C = 'carbon' }[$col]
     if ($name -eq 'M1') { $corona = 'supergiant' }
     $warp = (@(0, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2) | ForEach-Object { N ($_ * $alt) }) -join ' '
     [void]$bodies.Append(@"
@@ -170,7 +193,7 @@ $($iva[0])
 
 "@)
     $glint = if ($glintOnly.ContainsKey($name)) { $glintOnly[$name] } else { $lum }
-    [void]$sky.Append("PHOENIX_STAR`n{`n`tbody = PHA_$name`n`tcolour = $light`n`tluminosity = $(N $glint)`n`tlook = $look`n`tcorona = $corona`n}`n")
+    [void]$sky.Append("PHOENIX_STAR`n{`n`tbody = PHA_$name`n`tcolour = $light`n`tluminosity = $(N $glint)`n`tlook = $look`n`tcorona = $corona`n$($pairs[$name])}`n")
     $index++
 }
 
@@ -181,6 +204,7 @@ $header = @"
 //   D1-D4, E1/E1b  young massive stars (O, Wolf-Rayet, an eclipsing pair) in one tilted disk
 //   V1 luminous blue variable    R1-R3 old giants    M1 red supergiant
 //   G1 dust-wrapped object    P1 magnetar    W1 white dwarf    X1/X1b black hole feeding on a star
+//   A1, F1-F2, Y1-Y2, K1-K3, M2-M4, C1: the outer cluster, each with its own worlds
 "@
 $tail = @"
 // The small black hole bends light too.

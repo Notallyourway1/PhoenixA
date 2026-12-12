@@ -11,6 +11,7 @@ namespace PhoenixTex
         public int Seed;
         public int[] Palette;
         public double BandScale = 17, Turbulence = 0.085, Contrast = 1;
+        public string Mark = "";             // the one thing in its sky no other giant has (Giants.cs)
         public string WaveLength = "0.47,0.60,0.72,0.5";     // colour of its sky
         public int RingInner, RingOuter;   // thousandths of the radius; 0: no ring
         internal volatile object Built;      // its weather, made once from the seed (Giants.cs)
@@ -24,12 +25,16 @@ namespace PhoenixTex
         public double Day;                 // seconds; 0 means tidally locked
         public int[] Palette;              // four colours (rocky kinds) as r,g,b triples
         public GiantLook Giant;            // banded giants only
+        public string Air;                 // null: none. "Thin", "Thick" or "Breathable"
+        public double Sea;                 // living worlds: above 0 raises the sea
+        public bool Storms;                // lightning in the clouds
+        public byte[] CloudTint;           // r,g,b of its cloud and haze
     }
 
     // The worlds that circle some of the nucleus stars, and the config that places them. This is the one
     // place they are defined: tools\make-stars.ps1 sets the host stars, texgen writes Configs\Planets.cfg
     // and every map from what is here.
-    public static class Systems
+    public static partial class Systems
     {
         const double SunMu = 1.32746e18;       // GM of one Sun at the pack's 1:100 mass scale
         const double Gee = 9.80665;
@@ -37,11 +42,15 @@ namespace PhoenixTex
         // host stars: mass in Suns and luminosity in Suns (tools\make-stars.ps1 has the same numbers)
         public static readonly Dictionary<string, double> StarMasses = new Dictionary<string, double>
         {
-            { "PHA_S5", 3.5 }, { "PHA_R1", 1.5 }, { "PHA_R2", 1.2 }, { "PHA_R3", 1.5 }, { "PHA_W1", 0.6 }, { "PHA_P1", 1.4 }
+            { "PHA_S5", 3.5 }, { "PHA_R1", 1.5 }, { "PHA_R2", 1.2 }, { "PHA_R3", 1.5 }, { "PHA_W1", 0.6 }, { "PHA_P1", 1.4 },
+            { "PHA_A1", 2.1 }, { "PHA_F1", 1.4 }, { "PHA_F2", 1.25 }, { "PHA_Y1", 1.0 }, { "PHA_Y2", 0.92 }, { "PHA_K1", 0.78 },
+            { "PHA_K2", 0.68 }, { "PHA_K3", 1.6 }, { "PHA_M2", 0.4 }, { "PHA_M3", 0.12 }, { "PHA_M4", 0.25 }, { "PHA_C1", 2.0 }
         };
         public static readonly Dictionary<string, double> StarLuminosity = new Dictionary<string, double>
         {
-            { "PHA_S5", 200 }, { "PHA_R1", 300 }, { "PHA_R2", 2000 }, { "PHA_R3", 8000 }, { "PHA_W1", 0.01 }, { "PHA_P1", 0.4 }
+            { "PHA_S5", 200 }, { "PHA_R1", 300 }, { "PHA_R2", 2000 }, { "PHA_R3", 8000 }, { "PHA_W1", 0.01 }, { "PHA_P1", 0.4 },
+            { "PHA_A1", 22 }, { "PHA_F1", 3.2 }, { "PHA_F2", 2.1 }, { "PHA_Y1", 1.0 }, { "PHA_Y2", 0.75 }, { "PHA_K1", 0.36 },
+            { "PHA_K2", 0.2 }, { "PHA_K3", 14 }, { "PHA_M2", 0.025 }, { "PHA_M3", 0.004 }, { "PHA_M4", 0.011 }, { "PHA_C1", 5000 }
         };
 
         // distance at which a star lights a world like Kerbol lights Kerbin (same rule as the star configs)
@@ -75,7 +84,19 @@ namespace PhoenixTex
             return p;
         }
 
-        public static readonly PlanetSpec[] Planets = new PlanetSpec[]
+        // the worlds of the first cluster stars (below) and of the twelve outer ones (Outer.cs)
+        public static readonly PlanetSpec[] Planets = Join(InnerWorlds(), OuterWorlds());
+
+        static PlanetSpec[] Join(PlanetSpec[] a, PlanetSpec[] b)
+        {
+            List<PlanetSpec> all = new List<PlanetSpec>(a);
+            all.AddRange(b);
+            return all.ToArray();
+        }
+
+        static PlanetSpec[] InnerWorlds()
+        {
+            return new PlanetSpec[]
         {
             // ---- PXA-R1, an old orange giant: a scorched world, a dune world, a giant with a moon ----
             Rocky("Veshtal", "PHA_R1", "Molten", 7335, 1101, 420000, 0.55, 6000, 0.5 * Au("PHA_R1"), 0.04, 14.2, 120, 40, 1.1, 0,
@@ -85,11 +106,11 @@ namespace PhoenixTex
                   "0.86,0.66,0.38,1", P(214, 174, 104, 166, 118, 70, 190, 100, 60, 236, 228, 206),
                   "Sand seas combed into ridges by a wind that never stops, salt pans in the lowest ground and red mesas standing out of the dunes."),
             GiantSpec("Quillara", "PHA_R1", 7337, 1.1e7, 1.15, 4.3 * Au("PHA_R1"), 0.03, 14.5, 118, 95, 2.2, 31000, "0.30,0.62,0.62,1",
-                  new GiantLook { Seed = 1251, BandScale = 15, Turbulence = 0.108, Contrast = 1, WaveLength = "0.50,0.62,0.74,0.5",
+                  new GiantLook { Seed = 1251, Mark = "festoons", BandScale = 15, Turbulence = 0.108, Contrast = 1, WaveLength = "0.50,0.62,0.74,0.5",
                       Palette = P(10, 40, 60, 24, 90, 104, 60, 150, 150, 226, 232, 206, 22, 34, 64, 250, 244, 196, 60, 40, 110) },
                   "A giant banded in teal and cream, with violet storms that circle for centuries. A dusty moon orbits it."),
             Rocky("Dreval", "PHA_Quillara", "Cratered", 7338, 1301, 230000, 0.28, 4500, 9.5e7, 0.01, 15.0, 80, 0, 0.6, 0,
-                  "0.70,0.70,0.68,1", P(156, 150, 140, 86, 84, 92, 222, 218, 206, 214, 232, 246),
+                  "0.70,0.70,0.68,1", P(132, 122, 108, 66, 60, 66, 210, 204, 190, 214, 232, 246),
                   "A grey, airless moon with dark basins and a thick layer of craters, always showing one face to Quillara."),
 
             // ---- PXA-R2, a red giant: an ice world and an ice giant ----
@@ -97,7 +118,7 @@ namespace PhoenixTex
                   "0.66,0.80,0.92,1", P(206, 226, 240, 160, 196, 226, 170, 120, 92, 120, 84, 66),
                   "A shell of ice broken into drifting blocks, stained brown where the water below has welled up and frozen again."),
             GiantSpec("Brevane", "PHA_R2", 7340, 7.5e6, 1.0, 5.6 * Au("PHA_R2"), 0.04, 61.7, 297, 150, 5.1, 40000, "0.40,0.62,0.85,1",
-                  new GiantLook { Seed = 1451, BandScale = 11, Turbulence = 0.115, Contrast = 0.55, WaveLength = "0.42,0.55,0.75,0.5", RingInner = 1550, RingOuter = 2100,
+                  new GiantLook { Seed = 1451, Mark = "dark spot", BandScale = 11, Turbulence = 0.115, Contrast = 0.55, WaveLength = "0.42,0.55,0.75,0.5", RingInner = 1550, RingOuter = 2100,
                       Palette = P(60, 100, 160, 84, 138, 192, 120, 178, 214, 196, 230, 242, 50, 80, 140, 230, 248, 255, 50, 90, 160) },
                   "A pale blue ice giant, banded so faintly that it looks smooth from far away. The sunlight out here is dim."),
 
@@ -111,7 +132,7 @@ namespace PhoenixTex
 
             // ---- PXA-S5, a cool young star on a stretched orbit: two worlds the plunges keep heating ----
             Rocky("Ixmeru", "PHA_S5", "Molten", 7343, 1701, 300000, 0.40, 5000, 0.28 * Au("PHA_S5"), 0.14, 31.0, 188, 10, 5.0, 0,
-                  "1.00,0.90,0.40,1", P(92, 80, 52, 255, 244, 150, 230, 150, 30, 196, 184, 140),
+                  "1.00,0.90,0.40,1", P(122, 106, 44, 255, 248, 138, 236, 162, 18, 218, 204, 128),
                   "Kneaded by the tides every time its star swings past the black hole, this world glows yellow-white along its cracks and its lakes of sulfur-rich lava."),
             Rocky("Sorvaine", "PHA_S5", "Frozen", 7344, 1801, 540000, 0.70, 6500, 1.4 * Au("PHA_S5"), 0.28, 29.2, 192, 200, 1.9, 64000,
                   "0.50,0.60,0.95,1", P(200, 214, 250, 120, 150, 230, 140, 110, 150, 70, 80, 140),
@@ -119,15 +140,15 @@ namespace PhoenixTex
 
             // ---- PXA-W1, a white dwarf: a giant that survived, and a small dark world ----
             GiantSpec("Aldwen", "PHA_W1", 7345, 4.5e6, 0.9, 1.2e9, 0.02, 75.3, 330, 60, 0.9, 26000, "0.62,0.45,0.78,1",
-                  new GiantLook { Seed = 1851, BandScale = 21, Turbulence = 0.078, Contrast = 0.9, WaveLength = "0.60,0.50,0.78,0.5",
+                  new GiantLook { Seed = 1851, Mark = "polar hexagon", BandScale = 21, Turbulence = 0.078, Contrast = 0.9, WaveLength = "0.60,0.50,0.78,0.5",
                       Palette = P(36, 26, 58, 82, 56, 112, 140, 104, 170, 232, 206, 236, 24, 18, 44, 255, 240, 255, 120, 60, 150) },
                   "A violet giant circling a dead star in under four days. It was there before the star died, and it survived."),
             Rocky("Tolvane", "PHA_W1", "Cratered", 7346, 1901, 260000, 0.32, 4800, 3.1e9, 0.10, 74.6, 334, 250, 3.7, 0,
-                  "0.50,0.40,0.38,1", P(118, 96, 92, 52, 44, 48, 190, 150, 130, 200, 210, 230),
+                  "0.50,0.40,0.38,1", P(172, 82, 66, 84, 28, 30, 238, 148, 126, 200, 210, 230),
                   "A dark, reddish ember of a world, battered by craters, which keeps one face turned to the white dwarf."),
             // a comet on a long path beyond them (its tail is StellarEffects' evaporation effect, Configs/StellarEffects.cfg)
             Rocky("Skeldrin", "PHA_W1", "Frozen", 7350, 2301, 13000, 0.002, 1500, 5.6e9, 0.35, 60.0, 280, 40, 1.0, 21000,
-                  "0.60,0.80,1.00,1", P(222, 232, 240, 150, 170, 190, 92, 80, 72, 60, 52, 48),
+                  "0.60,0.80,1.00,1", P(124, 124, 118, 82, 86, 90, 68, 56, 48, 38, 32, 28),
                   "A lump of dirty ice a few tens of kilometres across, on a stretched path around the white dwarf. Gas boils from it and streams away in a long blue tail."),
 
             // ---- PXA-P1, a magnetar: three small worlds, as around a pulsar in our own galaxy ----
@@ -140,7 +161,8 @@ namespace PhoenixTex
             Rocky("Wyndrel", "PHA_P1", "Dunes", 7349, 2201, 400000, 0.65, 5500, 6.3e9, 0.03, 120.5, 217, 300, 2.0, 42000,
                   "0.62,0.48,0.66,1", P(150, 120, 160, 96, 70, 112, 170, 90, 120, 222, 210, 230),
                   "Violet dunes and rose-coloured mesas, sandblasted by a wind of charged particles from the neutron star.")
-        };
+            };
+        }
 
         static PlanetSpec Find(string bodyName)
         {
@@ -149,6 +171,9 @@ namespace PhoenixTex
         }
 
         public static double Gm(PlanetSpec p) { return p.Gee * Gee * p.Radius * p.Radius; }
+
+        // the worlds of Outer.cs (their body numbers follow the outer stars)
+        public static bool IsOuter(PlanetSpec p) { return p.Index >= 7370; }
 
         public static double HostGm(string host)
         {
@@ -178,7 +203,7 @@ namespace PhoenixTex
         {
             StringBuilder t = new StringBuilder();
             t.Append("// Generated by texgen from src/texgen/Systems.cs - edit that file, not this one.\n");
-            t.Append("// The worlds that circle the nucleus stars PXA-R1, R2, R3, S5, W1 and P1.\n");
+            t.Append("// The worlds that circle the nucleus stars (the outer twelve are in src/texgen/Outer.cs).\n");
             t.Append("@Kopernicus:FOR[PhoenixA]:NEEDS[Singularity,KopernicusExpansion]\n{\n");
             foreach (PlanetSpec p in Planets)
             {
@@ -217,7 +242,11 @@ namespace PhoenixTex
             Biome[] biomes = Worlds.KindBiomes(p.Kind);
             double r = p.Radius;
             Head(t, p);
-            t.Append("\t\tTemplate\n\t\t{\n\t\t\tname = Moho\n\t\t\tremoveAllPQSMods = true\n\t\t\tremoveBiomes = true\n\t\t}\n");
+            // air comes with the stock world it is copied from: Laythe's is breathable (and keeps its sea), Duna's thin, Eve's thick
+            string template = p.Air == null ? "Moho" : p.Air == "Breathable" ? "Laythe" : p.Air == "Thin" ? "Duna" : "Eve";
+            bool sea = p.Kind == "Temperate";
+            t.Append("\t\tTemplate\n\t\t{\n\t\t\tname = " + template + "\n\t\t\tremoveAllPQSMods = true\n\t\t\tremoveBiomes = true\n"
+                     + (!sea && (template == "Eve" || template == "Laythe") ? "\t\t\tremoveOcean = true\n" : "") + "\t\t}\n");
             t.Append("\t\tProperties\n\t\t{\n");
             t.Append("\t\t\tdisplayName = " + p.Name + "^N\n");
             t.Append("\t\t\tdescription = " + p.Text + "\n");
@@ -243,24 +272,31 @@ namespace PhoenixTex
             t.Append("\t\t\t}\n");
             t.Append("\t\t\tScienceValues\n\t\t\t{\n");
             t.Append("\t\t\t\tlandedDataValue = 14\n\t\t\t\tflyingLowDataValue = 10\n\t\t\t\tflyingHighDataValue = 9\n");
+            if (sea) t.Append("\t\t\t\tsplashedDataValue = 13\n");
+            if (p.Air != null) t.Append("\t\t\t\tflyingAltitudeThreshold = 15000\n");
             t.Append("\t\t\t\tinSpaceLowDataValue = 9\n\t\t\t\tinSpaceHighDataValue = 8\n\t\t\t\trecoveryValue = 12\n");
-            t.Append("\t\t\t\tspaceAltitudeThreshold = " + N(Math.Round(0.2 * r / 1000) * 1000) + "\n");
+            double above = p.Air == null ? 0 : p.Air == "Thick" ? 150000 : 90000;     // above the air
+            t.Append("\t\t\t\tspaceAltitudeThreshold = " + N(Math.Max(above, Math.Round(0.2 * r / 1000) * 1000)) + "\n");
             t.Append("\t\t\t}\n\t\t}\n");
             Orbit(t, p);
             string spec = p.Kind == "Frozen" ? "0.30,0.34,0.38,1" : p.Kind == "Molten" ? "0.12,0.08,0.05,1" : "0.05,0.045,0.04,1";
             string shine = p.Kind == "Frozen" ? "0.4" : p.Kind == "Molten" ? "0.2" : "0.1";
-            t.Append("\t\tScaledVersion\n\t\t{\n\t\t\ttype = Vacuum\n\t\t\tOnDemand\n\t\t\t{\n");
-            t.Append("\t\t\t\ttexture = PhoenixA/Textures/PluginData/" + p.Name + "_Color.png\n");
-            t.Append("\t\t\t\tnormals = PhoenixA/Textures/PluginData/" + p.Name + "_Normal.png\n\t\t\t}\n");
-            t.Append("\t\t\tMaterial\n\t\t\t{\n\t\t\t\tcolor = 1,1,1,1\n\t\t\t\tspecColor = " + spec + "\n\t\t\t\tshininess = " + shine + "\n\t\t\t}\n\t\t}\n");
+            t.Append("\t\tScaledVersion\n\t\t{\n\t\t\ttype = " + (p.Air == null ? "Vacuum" : "Atmospheric") + "\n\t\t\tOnDemand\n\t\t\t{\n");
+            t.Append("\t\t\t\ttexture = PhoenixA/Textures/PluginData/" + p.Name + "_Color.dds\n");
+            t.Append("\t\t\t\tnormals = PhoenixA/Textures/PluginData/" + p.Name + "_Normal.dds\n\t\t\t}\n");
+            if (p.Air == null) t.Append("\t\t\tMaterial\n\t\t\t{\n\t\t\t\tcolor = 1,1,1,1\n\t\t\t\tspecColor = " + spec + "\n\t\t\t\tshininess = " + shine + "\n\t\t\t}\n");
+            t.Append("\t\t}\n");
             t.Append("\t\tPQS\n\t\t{\n\t\t\tMods\n\t\t\t{\n");
             t.Append("\t\t\t\tVertexHeightMap\n\t\t\t\t{\n\t\t\t\t\tmap = PhoenixA/Textures/PluginData/" + p.Name + "_Height.png\n");
-            t.Append("\t\t\t\t\toffset = 0\n\t\t\t\t\tdeformity = " + N(p.Deformity) + "\n\t\t\t\t\tscaleDeformityByRadius = false\n");
+            // a living world's sea is at 0: its height map has the coast at 0.40, less half the fine noise
+            double rough = Math.Round(p.Deformity * (sea ? 0.0067 : 0.02));
+            double offset = sea ? -Math.Round(Worlds.NidelleSeaLevel * p.Deformity + rough / 2) : 0;
+            t.Append("\t\t\t\t\toffset = " + N(offset) + "\n\t\t\t\t\tdeformity = " + N(p.Deformity) + "\n\t\t\t\t\tscaleDeformityByRadius = false\n");
             t.Append("\t\t\t\t\torder = 20\n\t\t\t\t\tenabled = true\n\t\t\t\t}\n");
-            t.Append("\t\t\t\tVertexSimplexHeight\n\t\t\t\t{\n\t\t\t\t\tdeformity = " + N(Math.Round(p.Deformity * 0.02)) + "\n");
+            t.Append("\t\t\t\tVertexSimplexHeight\n\t\t\t\t{\n\t\t\t\t\tdeformity = " + N(rough) + "\n");
             t.Append("\t\t\t\t\tfrequency = 24\n\t\t\t\t\toctaves = 5\n\t\t\t\t\tpersistence = 0.5\n\t\t\t\t\tseed = " + p.Index + "\n");
             t.Append("\t\t\t\t\torder = 30\n\t\t\t\t\tenabled = true\n\t\t\t\t}\n");
-            t.Append("\t\t\t\tVertexColorMap\n\t\t\t\t{\n\t\t\t\t\tmap = PhoenixA/Textures/PluginData/" + p.Name + "_Color.png\n");
+            t.Append("\t\t\t\tVertexColorMap\n\t\t\t\t{\n\t\t\t\t\tmap = PhoenixA/Textures/PluginData/" + p.Name + "_Color.dds\n");
             t.Append("\t\t\t\t\torder = 100\n\t\t\t\t\tenabled = true\n\t\t\t\t}\n");
             t.Append("\t\t\t}\n\t\t}\n\t}\n");
         }
@@ -293,7 +329,7 @@ namespace PhoenixTex
             Orbit(t, p);
             t.Append("\t\tAtmosphere\n\t\t{\n\t\t\tAtmosphereFromGround\n\t\t\t{\n\t\t\t\twaveLength = " + g.WaveLength + "\n\t\t\t}\n\t\t}\n");
             t.Append("\t\tScaledVersion\n\t\t{\n\t\t\ttype = Atmospheric\n\t\t\tOnDemand\n\t\t\t{\n");
-            t.Append("\t\t\t\ttexture = PhoenixA/Textures/PluginData/" + p.Name + "_Color.png\n");
+            t.Append("\t\t\t\ttexture = PhoenixA/Textures/PluginData/" + p.Name + "_Color.dds\n");
             t.Append("\t\t\t\tnormals = PhoenixA/Textures/PluginData/FlatNormal.png\n\t\t\t}\n");
             t.Append("\t\t\tMaterial\n\t\t\t{\n\t\t\t\trimPower = 2.2\n\t\t\t\trimBlend = 0.35\n\t\t\t\tGradient\n\t\t\t\t{\n");
             t.Append("\t\t\t\t\t0.0 = " + Rgb(g.Palette, 3, 0.95) + "\n");

@@ -9,13 +9,45 @@ using PhoenixTex;
 public static class AtmosphereTests
 {
     // world -> the star that lights it, and the depth of the air its template gives it (metres)
-    static readonly Dictionary<string, string> Star = new Dictionary<string, string>
-    {
-        { "PHA_Ignavar", "PhoenixA" }, { "PHA_Nidelle", "PhoenixA" }, { "PHA_Cinerath", "PhoenixA" },
-        { "PHA_Quillara", "PHA_R1" }, { "PHA_Brevane", "PHA_R2" }, { "PHA_Aldwen", "PHA_W1" }
-    };
+    static readonly Dictionary<string, string> Star = Skies();
 
-    static double Depth(string body) { return body == "PHA_Nidelle" || body == "PHA_Cinerath" ? 50000 : 200000; }
+    // the first six worlds with air, and every outer one by the star that lights it
+    static Dictionary<string, string> Skies()
+    {
+        Dictionary<string, string> d = new Dictionary<string, string>
+        {
+            { "PHA_Ignavar", "PhoenixA" }, { "PHA_Nidelle", "PhoenixA" }, { "PHA_Cinerath", "PhoenixA" },
+            { "PHA_Quillara", "PHA_R1" }, { "PHA_Brevane", "PHA_R2" }, { "PHA_Aldwen", "PHA_W1" }
+        };
+        foreach (PlanetSpec p in ModConfigs.OuterWorlds())
+            if (ModConfigs.HasAir(p)) d.Add("PHA_" + p.Name, ModConfigs.Sun(p));
+        return d;
+    }
+
+    static PlanetSpec Spec(string body)
+    {
+        foreach (PlanetSpec p in Systems.Planets) if ("PHA_" + p.Name == body) return p;
+        return null;
+    }
+
+    // how deep the air is that its template world gives it
+    static double Depth(string body)
+    {
+        if (body == "PHA_Nidelle" || body == "PHA_Cinerath") return 50000;
+        PlanetSpec p = Spec(body);
+        if (p == null || p.Kind == "Giant") return 200000;
+        return p.Air == "Thick" ? 90000 : 50000;
+    }
+
+    static bool HasSea(string body) { return body == "PHA_Nidelle" || (Spec(body) != null && Spec(body).Kind == "Temperate"); }
+
+    // the hand-written file and the generated one beside it, read as one
+    static CfgNode Both(string name)
+    {
+        CfgNode first = File_(name + ".cfg");
+        first.Nodes.AddRange(File_(name + "_Outer.cfg").Nodes);
+        return first;
+    }
 
     static string Configs { get { return Path.Combine(TestPaths.Root, "GameData", "PhoenixA", "Configs"); } }
 
@@ -61,7 +93,7 @@ public static class AtmosphereTests
 
     public static void EveryWorldWithAirIsInScatterersListUnderItsOwnStar()
     {
-        CfgNode cfg = File_("Scatterer.cfg");
+        CfgNode cfg = Both("Scatterer");
         Dictionary<string, CfgNode> bodies = ConfigTests.Bodies();
         List<CfgNode> lists = new List<CfgNode>();
         foreach (CfgNode n in cfg.Nodes)
@@ -69,16 +101,18 @@ public static class AtmosphereTests
             Check.True(Needs(n.Name, "Scatterer"), n.Name + " needs Scatterer");
             if (n.Name.StartsWith("@Scatterer_planetsList")) lists.Add(n);
         }
-        Check.True(lists.Count == 1, "one patch adds to the planets list");
+        Check.True(lists.Count == 2, "each file adds to the planets list once");
         List<string> listed = new List<string>();
-        foreach (CfgNode item in Find(lists[0], "Item"))
+        List<CfgNode> entries = Find(lists[0], "Item");
+        entries.AddRange(Find(lists[1], "Item"));
+        foreach (CfgNode item in entries)
         {
             string name = item.Value("celestialBodyName");
             if (name == null) continue;
             listed.Add(name);
             Check.True(item.Value("transformName") == name, name + " transform");
             Check.True(Star.ContainsKey(name) && item.Value("mainSunCelestialBody") == Star[name], name + " is lit by its own star");
-            Check.True(item.Value("hasOcean") == (name == "PHA_Nidelle" ? "True" : "False"), name + " ocean flag");
+            Check.True(item.Value("hasOcean") == (HasSea(name) ? "True" : "False"), name + " ocean flag");
             foreach (CfgNode casters in item.Nodes)
                 foreach (KeyValuePair<string, string> v in casters.Values)
                     if (v.Key == "Item") Check.True(bodies.ContainsKey(v.Value), name + " eclipse caster " + v.Value);
@@ -88,7 +122,7 @@ public static class AtmosphereTests
 
     public static void EveryListedWorldHasAnAtmosphereAndNidelleItsSea()
     {
-        CfgNode cfg = File_("Scatterer.cfg");
+        CfgNode cfg = Both("Scatterer");
         List<string> air = new List<string>();
         foreach (CfgNode atmo in Find(cfg, "Atmo"))
         {
@@ -97,12 +131,19 @@ public static class AtmosphereTests
             Check.True(Find(atmo, "Item").Count > 0, atmo.Value("name") + " has altitude settings");
         }
         OnePerWorld(air, "atmospheres");
-        List<CfgNode> sea = Find(cfg, "Ocean");
-        Check.True(sea.Count == 1 && sea[0].Value("name") == "PHA_Nidelle", "one sea, Nidelle's");
-        // the sea's light pattern is our own file
-        string caustics = sea[0].Value("causticsTexturePath");
-        Check.True(caustics != null && caustics.StartsWith("PhoenixA/"), "own caustics, " + caustics);
-        Check.True(File.Exists(Path.Combine(TestPaths.Root, "GameData", caustics.Replace('/', Path.DirectorySeparatorChar))), "caustics file");
+        List<string> seas = new List<string>(), wet = new List<string>();
+        foreach (string world in Star.Keys) if (HasSea(world)) wet.Add(world);
+        foreach (CfgNode sea in Find(cfg, "Ocean"))
+        {
+            seas.Add(sea.Value("name"));
+            // the sea's light pattern is our own file
+            string caustics = sea.Value("causticsTexturePath");
+            Check.True(caustics != null && caustics.StartsWith("PhoenixA/"), "own caustics, " + caustics);
+            Check.True(File.Exists(Path.Combine(TestPaths.Root, "GameData", caustics.Replace('/', Path.DirectorySeparatorChar))), "caustics file");
+        }
+        seas.Sort(StringComparer.Ordinal);
+        wet.Sort(StringComparer.Ordinal);
+        Check.True(string.Join(",", seas.ToArray()) == string.Join(",", wet.ToArray()), "seas for " + string.Join(",", seas.ToArray()));
     }
 
     public static void TheCausticPatternRepeatsWithoutAnEdge()
@@ -118,7 +159,7 @@ public static class AtmosphereTests
     static List<CfgNode> CloudObjects(string block)
     {
         List<CfgNode> found = new List<CfgNode>();
-        foreach (CfgNode n in File_("Clouds.cfg").Nodes)
+        foreach (CfgNode n in Both("Clouds").Nodes)
         {
             Check.True(Needs(n.Name, "EnvironmentalVisualEnhancements"), n.Name + " needs EVE");
             if (n.Name.StartsWith(block)) found.AddRange(Find(n, "OBJECT"));
@@ -165,7 +206,7 @@ public static class AtmosphereTests
         }
         giants.Sort(StringComparer.Ordinal);
         listed.Sort(StringComparer.Ordinal);
-        Check.True(giants.Count == 4, "four giants have clouds, " + giants.Count);
+        Check.True(giants.Count == 11, "eleven giants have clouds, " + giants.Count);
         Check.True(string.Join(",", listed.ToArray()) == string.Join(",", giants.ToArray()),
                    "stand-ins for [" + string.Join(",", listed.ToArray()) + "], clouded giants [" + string.Join(",", giants.ToArray()) + "]");
     }
@@ -180,7 +221,7 @@ public static class AtmosphereTests
             Check.True(path.StartsWith("PhoenixA/"), "our own texture: " + path);
             // flow maps are .truecolor: a PNG under a name that keeps the game from compressing it
             string file = Path.Combine(TestPaths.Root, "GameData", path.Replace('/', Path.DirectorySeparatorChar));
-            Check.True(File.Exists(file + (path.EndsWith("_Flow") ? ".truecolor" : ".png")), "texture file for " + path);
+            Check.True(File.Exists(file + (path.EndsWith("_Flow") ? ".truecolor" : ".dds")), "texture file for " + path);
         }
     }
 
@@ -193,7 +234,7 @@ public static class AtmosphereTests
             List<CfgNode> template = Find(bodies[layer.Value("body")], "Template");
             if (template.Count > 0 && template[0].Value("name") == "Jool") decks.Add(layer);
         }
-        Check.True(decks.Count == 4, "four giant decks, " + decks.Count);
+        Check.True(decks.Count == 11, "eleven giant decks, " + decks.Count);
         return decks;
     }
 
@@ -244,6 +285,33 @@ public static class AtmosphereTests
             Check.True(bolt.Number("boltWidth") == bolt.Number("boltHeight"), "square cells are drawn square");
             Check.True(Find(bolt, "boltTexture")[0].Value("value") == "PhoenixA/Textures/PluginData/Clouds/LightningBolts", "our own bolts");
         }
+    }
+
+    public static void TheShippedModConfigsAreWhatTheGeneratorWrites()
+    {
+        foreach (KeyValuePair<string, string> file in ModConfigs.All())
+            Check.True(File.ReadAllText(Path.Combine(Configs, file.Key)) == file.Value, file.Key + " is stale: run build.ps1 textures");
+    }
+
+    public static void RockyStormsStrikeInsideTheirOwnCloud()
+    {
+        Dictionary<string, CfgNode> bolts = new Dictionary<string, CfgNode>();
+        foreach (CfgNode o in CloudObjects("EVE_LIGHTNING_CONFIG")) bolts[o.Value("name")] = o;
+        int stormy = 0;
+        foreach (CfgNode layer in CloudObjects("EVE_CLOUDS"))
+        {
+            string body = layer.Value("body");
+            if (Spec(body) == null || !Spec(body).Storms) continue;
+            List<CfgNode> uses = Find(layer, "lightning");
+            Check.True(uses.Count == 1 && bolts.ContainsKey(uses[0].Value("lightningConfig") ?? ""), body + " names a lightning we define");
+            double at = bolts[uses[0].Value("lightningConfig")].Number("spawnAltitude");
+            bool inside = false;
+            foreach (CfgNode type in Find(layer, "Item"))
+                if (type.Value("lightningFrequency") != null && at > type.Number("minAltitude") && at < type.Number("maxAltitude")) inside = true;
+            Check.True(inside, body + " strikes inside a cloud that flashes, at " + at);
+            stormy++;
+        }
+        Check.True(stormy >= 5, "living worlds with storms, " + stormy);
     }
 
     static void TextureValues(CfgNode node, List<string> into)

@@ -141,5 +141,55 @@ namespace PhoenixTex
                     }
             return Math.Max(-1.2, Math.Min(0.6, change));
         }
+
+        // What one layer of craters leaves on the colour, at the same places and sizes as Craters, which shapes the
+        // ground. floor: 1 in the middle of a bowl .. 0 at its edge. rim: a crest that wanders and breaks, so that no
+        // crater reads as a ring drawn with compasses. rays: debris streaked outwards by the youngest few (streaks only).
+        public static void CraterMarks(double x, double y, double z, double frequency, double chance, int seed, bool streaks,
+                                       out double floor, out double rim, out double rays)
+        {
+            double sx = x * frequency, sy = y * frequency, sz = z * frequency;
+            int ix = (int)Math.Floor(sx), iy = (int)Math.Floor(sy), iz = (int)Math.Floor(sz);
+            int reach = streaks ? 2 : 1;
+            floor = rim = rays = 0;
+            for (int dx = -reach; dx <= reach; dx++)
+                for (int dy = -reach; dy <= reach; dy++)
+                    for (int dz = -reach; dz <= reach; dz++)
+                    {
+                        int cx = ix + dx, cy = iy + dy, cz = iz + dz;
+                        if (Unit(cx, cy, cz, seed) > chance) continue;
+                        double ax = cx + Unit(cx, cy, cz, seed + 1), ay = cy + Unit(cx, cy, cz, seed + 2), az = cz + Unit(cx, cy, cz, seed + 3);
+                        double radius = 0.18 + 0.52 * Math.Pow(Unit(cx, cy, cz, seed + 4), 2);
+                        double d = Math.Sqrt((ax - sx) * (ax - sx) + (ay - sy) * (ay - sy) + (az - sz) * (az - sz)) / radius;
+                        if (d < 1.5)
+                        {
+                            double q = d + Gradient(sx * 5.3, sy * 5.3, sz * 5.3, seed + 7) * 0.2;
+                            floor = Math.Max(floor, Math.Max(0, 1 - q * q));
+                            double crest = Math.Max(0, 1 - Math.Abs(q - 1.02) / 0.28);
+                            double broken = Math.Max(0, Math.Min(1, 0.55 + 1.5 * Gradient(sx * 9, sy * 9, sz * 9, seed + 8)));
+                            rim = Math.Max(rim, crest * broken);
+                        }
+                        if (!streaks || Unit(cx, cy, cz, seed + 5) > 0.16) continue;
+
+                        // streaks run along the ground, from the point of the surface under the crater's centre
+                        double length = Math.Sqrt(ax * ax + ay * ay + az * az);
+                        double off = Math.Abs(length - frequency);
+                        if (off > 0.6 * radius || !(length > 0)) continue;
+                        double wide = Math.Sqrt(radius * radius - off * off);
+                        double gx = sx - ax * frequency / length, gy = sy - ay * frequency / length, gz = sz - az * frequency / length;
+                        double ground = Math.Sqrt(gx * gx + gy * gy + gz * gz), out_ = ground / wide;
+                        double end = Math.Min(3.2, 1.55 / wide);          // never past the cells that were searched
+                        if (out_ < 1 || out_ >= end) continue;
+                        // the bearing: the way out from the centre, flattened onto the ground
+                        double lift = gx * x + gy * y + gz * z;
+                        double tx = gx - x * lift, ty = gy - y * lift, tz = gz - z * lift;
+                        double t = Math.Sqrt(tx * tx + ty * ty + tz * tz) + 1e-9;
+                        double n = Gradient(tx / t * 4.5 + cx, ty / t * 4.5 + cy, tz / t * 4.5 + cz, seed + 9);
+                        double streak = Math.Max(0, Math.Min(1, (n - 0.05) / 0.35));
+                        double halo = Math.Max(0, 1 - (out_ - 1) / 0.5);
+                        double fade = Math.Pow(1 - (out_ - 1) / (end - 1), 1.3);
+                        rays = Math.Max(rays, Math.Min(1, (streak + 0.35 * halo) * fade));
+                    }
+        }
     }
 }

@@ -139,7 +139,7 @@ public static class ConfigTests
                 if (top.Name.StartsWith("@Kopernicus"))
                     foreach (CfgNode b in top.Nodes)
                         if (b.Name == "Body") d.Add(b.Value("name"), b);     // Add throws on duplicates
-        Check.True(d.Count == 51, "fifty-one bodies, got " + d.Count);
+        Check.True(d.Count == 121, "121 bodies, got " + d.Count);
         return d;
     }
 
@@ -182,10 +182,7 @@ public static class ConfigTests
     // Coined names, checked against the installed mods and a web search on 2026-12-08.
     public static void WorldsCarryTheirOwnNames()
     {
-        string wanted = "Aldwen,Brevane,Calivarn,Calivarn Gate,Cindrel,Cinerath,Cinerath Gate,Dreval,Gelumbra,Ignavar,Ignavar Home Gate,"
-            + "Ignavar Tour Gate,Isarqe,Ixmeru,Marwake,Nemmuth,Nidelle,Ormune,PXA-D1,PXA-D2,PXA-D3,PXA-D4,PXA-E1,PXA-E1b,PXA-G1,PXA-M1,PXA-P1,PXA-R1,PXA-R2,PXA-R3,"
-            + "PXA-S1,PXA-S2,PXA-S3,PXA-S4,PXA-S5,PXA-V1,PXA-W1,PXA-X1,PXA-X1b,Phoenix A,Phoenix A Gate,Quillara,Scorvik,Skeldrin,Sorvaine,"
-            + "Thalquen,Tolvane,Veshtal,Vigilorn,Vigilorn Gate,Wyndrel";
+        string wanted = "A1 Gate,Aldwen,Amber Gate,Arvund,Azrik,Azure Gate,Belune,Brevane,Brisael,C1 Gate,Caddoc,Calivarn,Calivarn Gate,Cindrel,Cinerath,Cinerath Gate,Corrim,Corvenne,Crimson Gate,Dathe,Delvaro,Dreval,Duskel,Embrel,Enniv,F1 Gate,F2 Gate,Faruna,Gelumbra,Ghorran,Gold Gate,Gresk,Haskel,Hethrin,Hollin,Ignavar,Ignavar Home Gate,Ignavar Tour Gate,Irrel,Isarqe,Ixmeru,K1 Gate,K2 Gate,K3 Gate,Kethra,Lumeth,M2 Gate,M3 Gate,M4 Gate,Maelith,Marwake,Maubrel,Morvath,Nemmuth,Nidelle,Nimbari,Nokta,Olvarre,Oriq,Ormune,Ostrey,PXA-A1,PXA-C1,PXA-D1,PXA-D2,PXA-D3,PXA-D4,PXA-E1,PXA-E1b,PXA-F1,PXA-F2,PXA-G1,PXA-K1,PXA-K2,PXA-K3,PXA-M1,PXA-M2,PXA-M3,PXA-M4,PXA-P1,PXA-R1,PXA-R2,PXA-R3,PXA-S1,PXA-S2,PXA-S3,PXA-S4,PXA-S5,PXA-V1,PXA-W1,PXA-X1,PXA-X1b,PXA-Y1,PXA-Y2,Pellorin,Phoenix A,Phoenix A Gate,Quenby,Quillara,Rukmar,Scorvik,Sivrane,Skeldrin,Skerrow,Solvash,Sorvaine,Thalquen,Tolvane,Torvik,Vandrel,Veshtal,Vigilorn,Vigilorn Gate,Voshti,Wenlo,Wyndrel,Y1 Gate,Y2 Gate,Yselde,Ysmere,Zephrine";
         Dictionary<string, double> existing = Existing();
         List<string> names = new List<string>();
         foreach (CfgNode b in Bodies().Values)
@@ -286,7 +283,29 @@ public static class ConfigTests
             double parentRadius = bodies.ContainsKey(parent) ? Radius(bodies[parent]) : 600000;
             Check.True(reach < Sma(b.Value) - parentRadius, b.Key + " lensing does not cut into " + parent);
         }
-        Check.True(gates == 6, "six gates, got " + gates);
+        Check.True(gates == 22, "twenty-two gates, got " + gates);
+        // the sky plugin dresses every one of them, and nothing else, in a colour of its own
+        List<CfgNode> dressed = All("PHOENIX_GATE");
+        Check.True(dressed.Count == gates, "a surround for each gate, got " + dressed.Count);
+        List<string> seen = new List<string>();
+        foreach (CfgNode n in dressed)
+        {
+            string name = n.Value("body");
+            Check.True(bodies.ContainsKey(name) && bodies[name].Node("Wormhole") != null && !seen.Contains(name), name + " is one gate");
+            Check.True(n.Value("colour").Split(',').Length == 3, name + " has a colour");
+            seen.Add(name);
+        }
+        // the four outer roads: each visits its three stars and comes home
+        string[,] roads = { { "Azure", "PHA_A1,PHA_F1,PHA_F2" }, { "Gold", "PHA_Y1,PHA_Y2,PHA_K1" }, { "Amber", "PHA_K2,PHA_K3,PHA_C1" }, { "Crimson", "PHA_M2,PHA_M3,PHA_M4" } };
+        for (int r = 0; r < 4; r++)
+        {
+            string home = "PHA_Gate" + roads[r, 0], stop = home;
+            Check.True(Parent(bodies[home]) == "PHA_Ignavar", home + " hangs at Ignavar");
+            List<string> stars = new List<string>();
+            for (int i = 0; i < 3; i++) { stop = Partner(bodies, stop); stars.Add(Parent(bodies[stop])); }
+            Check.True(string.Join(",", stars.ToArray()) == roads[r, 1], home + " visits " + string.Join(",", stars.ToArray()));
+            Check.True(Partner(bodies, stop) == home, home + " road comes home");
+        }
         Check.True(Partner(bodies, "PHA_GateKerbin") == "PHA_GateIgnavar" && Partner(bodies, "PHA_GateIgnavar") == "PHA_GateKerbin", "home pair");
         string at = "PHA_GateTour";
         List<string> visited = new List<string>();
@@ -349,7 +368,7 @@ public static class ConfigTests
             stack.AddRange(node.Nodes);
             foreach (KeyValuePair<string, string> v in node.Values)
             {
-                if (!v.Value.EndsWith(".png")) continue;
+                if (!v.Value.EndsWith(".png") && !v.Value.EndsWith(".dds")) continue;
                 seen++;
                 Check.True(v.Value.StartsWith("PhoenixA/Textures/PluginData/"), "only our own textures: " + v.Value);
                 if (!File.Exists(Path.Combine(TestPaths.Root, "GameData", v.Value))) missing.Add(v.Value);

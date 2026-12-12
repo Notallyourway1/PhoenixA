@@ -54,11 +54,37 @@ namespace PhoenixSky
         public static Texture2D Hex() { return Make(128, 128, TextureWrapMode.Clamp, SkyTextures.Hex, true); }
         public static Texture2D Disc() { return Make(128, 128, TextureWrapMode.Clamp, SkyTextures.Disc, true); }
         public static Texture2D RingGhost() { return Make(256, 256, TextureWrapMode.Clamp, SkyTextures.RingGhost, true); }
-        public static Texture2D Star() { return Make(256, 256, TextureWrapMode.Clamp, SkyTextures.Star); }
+        // thin spikes drawn small: without smaller copies they crawl and sparkle
+        public static Texture2D Star() { return Make(256, 256, TextureWrapMode.Clamp, SkyTextures.Star, true); }
         public static Texture2D Beam() { return Along(SkyTextures.Beam); }
         public static Texture2D Sheath() { return Along(SkyTextures.Sheath); }
         public static Texture2D Lobe() { return Make(128, 128, TextureWrapMode.Clamp, SkyTextures.Lobe); }
         public static Texture2D JetLobe() { return Make(256, 256, TextureWrapMode.Clamp, SkyTextures.JetLobe, true); }
+
+        // a star's grain, wrapped once round its ball (made by texgen)
+        public static Texture2D Surface(string path)
+        {
+            if (!File.Exists(path))
+            {
+                Debug.LogWarning("[PhoenixSky] star texture missing: " + path);
+                return White();
+            }
+            Texture2D t = new Texture2D(2, 2, TextureFormat.RGB24, true);
+            ImageConversion.LoadImage(t, File.ReadAllBytes(path), true);
+            t.wrapModeU = TextureWrapMode.Repeat;
+            t.wrapModeV = TextureWrapMode.Clamp;
+            t.filterMode = FilterMode.Trilinear;
+            t.anisoLevel = 8;
+            return t;
+        }
+
+        // the creeping network is added on to the face: without its picture it must add nothing, not wash the star out
+        public static Texture2D Network(string path)
+        {
+            if (File.Exists(path)) return Surface(path);
+            Debug.LogWarning("[PhoenixSky] star texture missing: " + path);
+            return Make(4, 4, TextureWrapMode.Clamp, delegate { return 0f; });
+        }
 
         public static Texture2D Disk(string path)
         {
@@ -71,6 +97,9 @@ namespace PhoenixSky
             ImageConversion.LoadImage(t, File.ReadAllBytes(path), true);
             t.wrapModeU = TextureWrapMode.Repeat;
             t.wrapModeV = TextureWrapMode.Clamp;
+            // seen nearly edge-on more often than not: without this the streaks smear into a flat band
+            t.filterMode = FilterMode.Trilinear;
+            t.anisoLevel = 8;
             return t;
         }
     }

@@ -26,6 +26,27 @@ public static class Preview
         public RecordingMesh Mesh;
         public Func<float, float, float> Alpha;     // null: plain
         public bool Disk, Black, Wrap, Solid;
+        public bool Over;                            // laid over what is there, by its own alpha
+        public Func<double, double, float> Shade;    // grey picture the colour is multiplied by
+    }
+
+    // the grey map of a star's grain, read the way the game reads a PNG: v 0 is its bottom row
+    static Func<double, double, float> Face(string name)
+    {
+        string root = Environment.GetEnvironmentVariable("PHOENIX_ROOT") ?? "";
+        string path = Path.Combine(root, "GameData", "PhoenixA", "Textures", "PluginData", "Stars", name + ".png");
+        Bitmap bmp = new Bitmap(path);
+        int w = bmp.Width, h = bmp.Height;
+        float[] grey = new float[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) grey[y * w + x] = bmp.GetPixel(x, y).R / 255f;
+        bmp.Dispose();
+        return delegate(double u, double v)
+        {
+            u -= Math.Floor(u);
+            v = Math.Max(0, Math.Min(1, v));
+            return grey[Math.Min(h - 1, (int)((1 - v) * h)) * w + Math.Min(w - 1, (int)(u * w))];
+        };
     }
 
     static byte[] diskPixels;
@@ -203,6 +224,8 @@ public static class Preview
     static Bitmap Glow(string pose)
     {
         string[] p = pose.Split(':');
+        if (p[0] == "gate") return Gate(p[1], double.Parse(p[2]), double.Parse(p[3]));
+        if (p[0] == "pair") return Pair(p[1], double.Parse(p[2]), double.Parse(p[3]));
         string kind = p[0], name = p[1];
         double seconds = double.Parse(p[2]), away = double.Parse(p[3]);
         float flare = p.Length > 4 ? float.Parse(p[4]) : 0.9f;
@@ -211,7 +234,9 @@ public static class Preview
                   : kind == "wolf" ? new Rgba(0.72f, 0.64f, 1f, 1f) : kind == "variable" ? new Rgba(0.86f, 0.90f, 1f, 1f)
                   : kind == "orange" ? new Rgba(1f, 0.72f, 0.40f, 1f) : kind == "red" || kind == "supergiant" ? new Rgba(1f, 0.50f, 0.24f, 1f)
                   : kind == "dust" ? new Rgba(1f, 0.42f, 0.26f, 1f) : kind == "magnetar" ? new Rgba(0.80f, 0.84f, 1f, 1f)
-                  : kind == "hole" ? new Rgba(0.70f, 0.45f, 1f, 1f) : new Rgba(0.92f, 0.95f, 1f, 1f);
+                  : kind == "hole" ? new Rgba(0.70f, 0.45f, 1f, 1f) : kind == "yellow" ? new Rgba(1f, 0.90f, 0.70f, 1f)
+                  : kind == "ember" ? new Rgba(1f, 0.56f, 0.30f, 1f) : kind == "carbon" ? new Rgba(1f, 0.34f, 0.14f, 1f)
+                  : new Rgba(0.92f, 0.95f, 1f, 1f);
         GlowStyle style = GlowStyles.For(kind, name);
         Vec3d forward = new Vec3d(0, 0, 1), rightV = new Vec3d(1, 0, 0), upV = new Vec3d(0, 1, 0);
         double focal = (H / 2.0) / Math.Tan(FovDegrees * Math.PI / 360), tan = Math.Tan(FovDegrees * Math.PI / 360);
@@ -222,8 +247,31 @@ public static class Preview
         for (int i = 0; i < m.Length; i++) m[i] = new RecordingMesh();
         if (kind == "hole") SkyCorona.Lamp(m[0], m[1], m[2], rel, right, up, Radius, style, tint, seconds, 1f);
         else SkyCorona.Draw(m[0], m[1], m[2], rel, right, up, Radius, style, tint, seconds, 1f);
+        RecordingMesh windMesh = new RecordingMesh(), burstMesh = new RecordingMesh();
+        if (Environment.GetEnvironmentVariable("SKY_WIND") != "0")
+            SkyWind.Draw(windMesh, burstMesh, rel, new Vec3d(0.25, 1, -0.3).Normalized, new Vec3d(1, 0, 0), Radius, style, tint, seconds, 1f);
         // the star itself, over the inner part of its corona
-        double rim = Radius * (kind == "hole" ? 0 : 1);
+        double rim = Radius * (kind == "hole" || style.Surface != SkySurface.None ? 0 : 1);
+        RecordingMesh faceMesh = new RecordingMesh(), spotMesh = new RecordingMesh();
+        Vec3d pole = new Vec3d(0.25, 1, -0.3).Normalized;
+        SkySurface.Ball(faceMesh, rel, pole, Radius, style, tint, seconds, 1f);
+        SkySurface.Spots(spotMesh, rel, pole, Radius, style, tint, seconds, 1f);
+        Layer face = L("starface", faceMesh, null), spot = L("starspots", spotMesh, null);
+        face.Over = spot.Over = true;
+        if (style.Surface != SkySurface.None) face.Shade = Face(SkySurface.Textures[style.Surface]);
+        // what plays over the face and round the edge (SKY_ACTIVITY=0 leaves it out)
+        RecordingMesh boilMesh = new RecordingMesh(), rimMesh = new RecordingMesh(), loopMesh = new RecordingMesh();
+        if (Environment.GetEnvironmentVariable("SKY_ACTIVITY") != "0" && kind != "hole")
+        {
+            SkyActivity.Boil(boilMesh, rel, pole, Radius, style, tint, seconds, 1f);
+            SkyActivity.Halo(rimMesh, rel, Radius, style, tint, seconds, 1f);
+            SkyActivity.Fringe(rimMesh, rel, Radius, style, tint, seconds, 1f);
+            SkyActivity.Arches(loopMesh, rel, pole, Radius, style, tint, seconds, 1f);
+            SkyActivity.Flares(rimMesh, loopMesh, rel, pole, Radius, style, tint, seconds, 1f);
+            if (kind == "magnetar") SkyActivity.Magnet(loopMesh, rel, pole, new Vec3d(1, 0, 0), Radius, style, tint, seconds, 1f);
+        }
+        Layer boil = L("boil", boilMesh, null);
+        boil.Shade = Face("Flecks");
         for (int i = 0; i < 96; i++)
         {
             double a = 2 * Math.PI * i / 96, b = 2 * Math.PI * (i + 1) / 96;
@@ -239,11 +287,94 @@ public static class Preview
         disk.Solid = true;
         Layer[] order =
         {
-            W2("rays", m[0], SkyTextures.Rays), W2("wisps", m[1], SkyTextures.Wisp), L("strands", m[2], SkyTextures.Glow), disk,
+            disk, face, boil, spot, L("limb", rimMesh, null), L("arches", loopMesh, SkyTextures.Glow), L("wind", windMesh, SkyTextures.Needle), L("bursts", burstMesh, SkyTextures.Glow), W2("rays", m[0], SkyTextures.Rays), W2("wisps", m[1], SkyTextures.Wisp), L("strands", m[2], SkyTextures.Glow),
             L("fglow", m[4], SkyTextures.Glow), L("fneedle", m[5], SkyTextures.Needle), L("fhex", m[6], SkyTextures.Hex),
             L("fdisc", m[7], SkyTextures.Disc), L("fring", m[8], SkyTextures.RingGhost)
         };
         float[] buf = new float[W * H * 3];
+        foreach (Layer layer in order) Draw(layer, buf, forward, rightV, upV, focal);
+        return Picture(buf);
+    }
+
+    // pair:shock:seconds:separationsAway or pair:stream:...: two stars of a close pair and the gas between them
+    static Bitmap Pair(string what, double seconds, double away)
+    {
+        bool stream = what == "stream";
+        double sep = stream ? 2e9 : 4.5e9, one = stream ? 2.78e8 : 1.39e9, two = stream ? 3e7 : 1.25e9;
+        Rgba tint = stream ? new Rgba(0.74f, 0.84f, 1f, 1f) : new Rgba(0.62f, 0.74f, 1f, 1f);
+        Vec3d forward = new Vec3d(0, 0, 1), rightV = new Vec3d(1, 0, 0), upV = new Vec3d(0, 1, 0);
+        double focal = (H / 2.0) / Math.Tan(FovDegrees * Math.PI / 360);
+        Vec3d first = new Vec3d(-0.5 * sep, 0, away * sep), second = new Vec3d(0.5 * sep, 0, away * sep);
+        GlowStyle a = GlowStyles.For(stream ? "blue" : "hot", "PHA_E1"), b = GlowStyles.For(stream ? "blue" : "hot", "PHA_E1b");
+        RecordingMesh faces = new RecordingMesh(), rim = new RecordingMesh(), glows = new RecordingMesh(), sheet = new RecordingMesh();
+        Vec3d pole = new Vec3d(0.25, 1, -0.3).Normalized;
+        // the donor on the right; for the stream the taker on the left is the small black hole
+        SkySurface.Ball(faces, second, pole, stream ? one : two, b, tint, seconds, 1f);
+        SkyActivity.Halo(rim, second, stream ? one : two, b, tint, seconds, 1f);
+        if (!stream)
+        {
+            SkySurface.Ball(faces, first, pole, one, a, tint, seconds, 1f);
+            SkyActivity.Halo(rim, first, one, a, tint, seconds, 1f);
+            SkyActivity.Shock(sheet, glows, first, second, tint, seconds, 1f);
+        }
+        else SkyActivity.Stream(glows, second, first, one, new Vec3d(0, 0.9, -0.45), tint, seconds, 1f);
+        Layer face = L("faces", faces, null);
+        face.Over = true;
+        face.Shade = Face(SkySurface.Textures[a.Surface]);
+        float[] buf = new float[W * H * 3];
+        foreach (Layer layer in new[] { face, L("limb", rim, null), W2("sheet", sheet, SkyTextures.Wisp), L("glows", glows, SkyTextures.Glow) })
+            Draw(layer, buf, forward, rightV, upV, focal);
+        return Picture(buf);
+    }
+
+    // gate:colour:seconds:radiiAway: a wormhole mouth, with a stand-in for the window Singularity draws
+    static Bitmap Gate(string name, double seconds, double away)
+    {
+        const double Throat = 21213;
+        Rgba tint = name == "Kerbin" ? new Rgba(0.95f, 0.55f, 0.20f, 1f) : name == "Ignavar" ? new Rgba(0.35f, 0.70f, 0.95f, 1f)
+                  : name == "Tour" ? new Rgba(0.85f, 0.40f, 0.90f, 1f) : name == "Gold" ? new Rgba(1f, 0.85f, 0.40f, 1f)
+                  : name == "Crimson" ? new Rgba(1f, 0.35f, 0.30f, 1f) : new Rgba(0.45f, 0.65f, 1f, 1f);
+        Vec3d forward = new Vec3d(0, 0, 1), rightV = new Vec3d(1, 0, 0), upV = new Vec3d(0, 1, 0);
+        double focal = (H / 2.0) / Math.Tan(FovDegrees * Math.PI / 360);
+        Vec3d rel = forward * (away * Throat), right, up;
+        SkyShapes.Facing(rel, upV, out right, out up);
+        float[] buf = new float[W * H * 3];
+
+        // the sky behind, and the far side seen through the window
+        double window = focal * Math.Tan(Math.Asin(Math.Min(0.95, 1 / away)));
+        Random random = new Random(7);
+        for (int i = 0; i < 900 * Size * Size; i++)
+        {
+            int o = (random.Next(H) * W + random.Next(W)) * 3;
+            float b = (float)Math.Pow(random.NextDouble(), 3) * 0.8f;
+            buf[o] = buf[o + 1] = buf[o + 2] = b;
+        }
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                double dx = (x - W / 2.0) / window, dy = (y - H / 2.0) / window, r = Math.Sqrt(dx * dx + dy * dy);
+                if (r >= 1) continue;
+                int o = (y * W + x) * 3;
+                double cloud = SkyNoise.Fbm(dx * 2.2 / (1.15 - r * 0.6) + 5, dy * 2.2 / (1.15 - r * 0.6) + 9, 4);
+                float star = SkyNoise.Hash(x / Size, y / Size) > 0.992 ? 0.8f : 0f;
+                buf[o] = (float)(0.20 * cloud * cloud) + star;
+                buf[o + 1] = (float)(0.10 * cloud) + star;
+                buf[o + 2] = (float)(0.30 * cloud) + star;
+            }
+
+        RecordingMesh light = new RecordingMesh(), flow = new RecordingMesh(), motes = new RecordingMesh();
+        RecordingMesh glint = new RecordingMesh(), spikes = new RecordingMesh();
+        double angle = Math.Asin(Math.Min(1.0, 1 / away));
+        float near = (float)SkyShapes.Smooth(0.0015, 0.006, angle), far = (float)SkyGate.BeaconShows(angle, rel.Length);
+        if (near > 0.01f)
+            SkyGate.Draw(new GateLayers { Light = light, Flow = flow, Motes = motes }, rel, right, up, Throat,
+                         GlowStyles.SeedOf("PHA_Gate" + name), tint, seconds, near);
+        if (far > 0.01f) SkyGate.Beacon(glint, spikes, rel, right, up, 3, tint, seconds, far);
+        Layer[] order =
+        {
+            W2("arms", flow, SkyTextures.Wisp), L("light", light, null), L("motes", motes, SkyTextures.Glow),
+            L("glint", glint, SkyTextures.Glow), L("spikes", spikes, SkyTextures.Star)
+        };
         foreach (Layer layer in order) Draw(layer, buf, forward, rightV, upV, focal);
         return Picture(buf);
     }
@@ -365,9 +496,20 @@ public static class Preview
                 }
                 float k = (float)(Math.Max(0, Math.Min(1, A)) * tex);
                 int i = (y * W + x) * 3;
-                if (layer.Solid) { buf[i] = R; buf[i + 1] = G; buf[i + 2] = B; }
+                if (layer.Over)
+                {
+                    float grain = layer.Shade != null ? layer.Shade(uu, vv) : 1f;
+                    buf[i] = buf[i] * (1 - k) + Math.Min(1f, R) * grain * k;
+                    buf[i + 1] = buf[i + 1] * (1 - k) + Math.Min(1f, G) * grain * k;
+                    buf[i + 2] = buf[i + 2] * (1 - k) + Math.Min(1f, B) * grain * k;
+                }
+                else if (layer.Solid) { buf[i] = R; buf[i + 1] = G; buf[i + 2] = B; }
                 else if (layer.Black) { buf[i] *= 1 - k; buf[i + 1] *= 1 - k; buf[i + 2] *= 1 - k; }
-                else { buf[i] += R * k; buf[i + 1] += G * k; buf[i + 2] += B * k; }
+                else
+                {
+                    if (layer.Shade != null) k *= layer.Shade(uu, vv);      // an added picture: black adds nothing
+                    buf[i] += R * k; buf[i + 1] += G * k; buf[i + 2] += B * k;
+                }
             }
     }
 }

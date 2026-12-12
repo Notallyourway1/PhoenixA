@@ -45,9 +45,15 @@ public static class PlanetTests
         {
             { "PHA_R1", "Ormune,Quillara,Veshtal" }, { "PHA_Quillara", "Dreval" }, { "PHA_R2", "Brevane,Thalquen" },
             { "PHA_R3", "Cindrel,Marwake" }, { "PHA_S5", "Ixmeru,Sorvaine" }, { "PHA_W1", "Aldwen,Skeldrin,Tolvane" },
-            { "PHA_P1", "Isarqe,Nemmuth,Wyndrel" }
+            { "PHA_P1", "Isarqe,Nemmuth,Wyndrel" },
+            { "PHA_A1", "Haskel,Pellorin" }, { "PHA_Pellorin", "Ysmere" }, { "PHA_F1", "Corvenne,Maubrel,Ostrey" }, { "PHA_Ostrey", "Quenby" },
+            { "PHA_F2", "Delvaro,Sivrane" }, { "PHA_Sivrane", "Hollin" }, { "PHA_Y1", "Brisael,Kethra,Vandrel" }, { "PHA_Vandrel", "Lumeth,Oriq" },
+            { "PHA_Y2", "Faruna,Gresk,Nimbari" }, { "PHA_K1", "Irrel,Morvath,Solvash" }, { "PHA_Morvath", "Caddoc" },
+            { "PHA_K2", "Arvund,Duskel,Zephrine" }, { "PHA_K3", "Hethrin,Olvarre" }, { "PHA_Olvarre", "Skerrow" },
+            { "PHA_M2", "Embrel,Rukmar,Torvik,Yselde" }, { "PHA_M3", "Azrik,Belune,Corrim,Dathe,Enniv" }, { "PHA_M4", "Voshti,Wenlo" },
+            { "PHA_C1", "Ghorran,Maelith" }, { "PHA_Maelith", "Nokta" }
         };
-        Check.True(byHost.Count == expected.GetLength(0), "seven hosts, got " + Joined(byHost.Keys));
+        Check.True(byHost.Count == expected.GetLength(0), "hosts, got " + Joined(byHost.Keys));
         for (int i = 0; i < expected.GetLength(0); i++)
         {
             Check.True(byHost.ContainsKey(expected[i, 0]), expected[i, 0] + " has worlds");
@@ -176,7 +182,11 @@ public static class PlanetTests
         foreach (PlanetSpec p in Systems.Planets)
         {
             string[] files = p.Kind == "Giant" ? new[] { "_Color" } : new[] { "_Color", "_Height", "_Normal", "_Biomes" };
-            foreach (string f in files) Check.True(File.Exists(System.IO.Path.Combine(dir, p.Name + f + ".png")), p.Name + f + ".png exists");
+            foreach (string f in files)
+            {
+                string file = p.Name + f + (f == "_Color" || f == "_Normal" ? ".dds" : ".png");
+                Check.True(File.Exists(System.IO.Path.Combine(dir, file)), file + " exists");
+            }
         }
     }
 
@@ -214,7 +224,7 @@ public static class PlanetTests
     {
         List<World> worlds = new List<World>();
         foreach (PlanetSpec p in Systems.Planets) if (p.Kind != "Giant") worlds.Add(Worlds.ByName(p.Name));
-        Check.True(worlds.Count == 13, "thirteen solid worlds (the comet is one), got " + worlds.Count);
+        Check.True(worlds.Count == 48, "48 solid worlds (the comet is one), got " + worlds.Count);
         double[][] means = new double[worlds.Count][];
         for (int i = 0; i < means.Length; i++) means[i] = MeanColour(worlds[i]);
         for (int i = 0; i < means.Length; i++)
@@ -251,7 +261,7 @@ public static class PlanetTests
     {
         List<PlanetSpec> giants = new List<PlanetSpec>();
         foreach (PlanetSpec p in Systems.Planets) if (p.Kind == "Giant") giants.Add(p);
-        Check.True(giants.Count == 3, "three giants, got " + giants.Count);
+        Check.True(giants.Count == 10, "ten giants, got " + giants.Count);
         List<double[]> means = new List<double[]>();
         foreach (PlanetSpec p in giants)
         {
@@ -418,6 +428,6 @@ public static class RingTests
             Check.True(texture != null && File.Exists(Path.Combine(TestPaths.Root, "GameData", texture.Replace('/', Path.DirectorySeparatorChar))),
                        b.Key + " ring picture exists: " + texture);
         }
-        Check.True(ringed == 2, "two ringed giants, got " + ringed);
+        Check.True(ringed == 5, "five ringed giants, got " + ringed);
     }
 }
