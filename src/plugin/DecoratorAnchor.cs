@@ -32,6 +32,7 @@ namespace PhoenixSky
         // each material's tint before any fade. A prefab built again shares the material, which may still be faded:
         // taking that as its own tint would leave it dimmer every time.
         readonly Dictionary<Material, Color> tints = new Dictionary<Material, Color>();
+        static readonly string[] GameShaders = { "KSP/Particles/Additive", "Legacy Shaders/Particles/Additive", "Particles/Additive" };
         readonly List<Transform> gone = new List<Transform>(), found = new List<Transform>();
         float nextScan;
         bool logged, reportedPlacement;
@@ -75,10 +76,41 @@ namespace PhoenixSky
             {
                 Material m = p.Renderers[i].sharedMaterial;
                 Color tint = Color.white;
-                if (m != null && m.HasProperty("_Tint") && !tints.TryGetValue(m, out tint)) tints[m] = tint = m.GetColor("_Tint");
+                if (m != null)
+                {
+                    MakeDrawable(m);
+                    string key = TintOf(m);
+                    if (key != null && !tints.TryGetValue(m, out tint)) tints[m] = tint = m.GetColor(key);
+                }
                 p.BaseTint[i] = tint;
             }
             known[t] = p;
+        }
+
+        static string TintOf(Material m)
+        {
+            return m.HasProperty("_Tint") ? "_Tint" : m.HasProperty("_TintColor") ? "_TintColor" : null;
+        }
+
+        // On macOS and Linux (or Windows forced onto another graphics API) the bundle's shader cannot run and the
+        // jets come out solid magenta: the material is given the game's own additive particle shader instead.
+        void MakeDrawable(Material m)
+        {
+            Shader had = m.shader;
+            bool windows = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
+            if (had == null || !SkyMath.NeedsGameShader(had.isSupported, had.name == "PhoenixA/ParticleAdd", windows)) return;
+            Shader game = null;
+            foreach (string name in GameShaders)
+                if (game == null) game = Shader.Find(name);
+            if (game == null) return;
+            Color tint = m.GetColor("_Tint");
+            if (tint.a <= 0f) tint = Color.white;
+            m.shader = game;
+            m.renderQueue = 2497;                 // where ours sat: before Singularity's lensing
+            m.DisableKeyword("SOFTPARTICLES_ON");
+            // these shaders double their tint
+            if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new Color(tint.r * 0.5f, tint.g * 0.5f, tint.b * 0.5f, tint.a * 0.5f));
+            Debug.Log("[PhoenixSky] " + m.name + ": its shader cannot run on this machine, using " + game.name);
         }
 
         public void Place(Vector3 cameraPosition, Vec3d toward, double proxyDistance, double drawnMetres,
@@ -128,10 +160,12 @@ namespace PhoenixSky
             {
                 if (p.Renderers[i] == null) continue;
                 Material m = p.Renderers[i].sharedMaterial;
-                if (m == null || !m.HasProperty("_Tint")) continue;
+                if (m == null) continue;
+                string key = TintOf(m);
+                if (key == null) continue;
                 Color c = p.BaseTint[i];
                 c.a *= shown;
-                m.SetColor("_Tint", c);
+                m.SetColor(key, c);
             }
         }
 

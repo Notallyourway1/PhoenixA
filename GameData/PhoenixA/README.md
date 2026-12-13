@@ -44,16 +44,18 @@ Your speed relative to the gate carries over to the other side.
 Each gate shows as a slowly beating point of its own colour from far off. Closer in, a rim of bent light frames the
 view of the other side, with gas spiralling down into it and sparks falling after.
 
-| Gate | Leads to |
-|---|---|
-| Phoenix A Gate (Kerbin) | Ignavar |
-| Ignavar Home Gate | Kerbin |
-| Ignavar Tour Gate | Calivarn |
-| Calivarn Gate | Cinerath |
-| Cinerath Gate | Vigilorn |
-| Vigilorn Gate | Ignavar |
+Every gate's name says where it leads.
 
-Four more gates in Ignavar's sky open one-way roads to the outer systems. Each road visits three stars and comes home:
+| Gate | Where it is |
+|---|---|
+| Phoenix A Gate (to Ignavar) | orbiting Kerbin |
+| Ignavar Home Gate (to Kerbin) | orbiting Ignavar |
+| Ignavar Tour Gate (to Calivarn) | orbiting Ignavar |
+| Calivarn Gate (to Cinerath) | orbiting Calivarn |
+| Cinerath Gate (to Vigilorn) | orbiting Cinerath |
+| Vigilorn Gate (to Ignavar) | orbiting Vigilorn |
+
+Six more gates in Ignavar's sky open one-way roads to the other systems. Each road visits three stars and comes home:
 
 | Gate at Ignavar | Road |
 |---|---|
@@ -61,8 +63,10 @@ Four more gates in Ignavar's sky open one-way roads to the outer systems. Each r
 | Gold Gate (280,000 km) | Y1, Y2, K1, back to Ignavar |
 | Amber Gate (320,000 km) | K2, K3, C1, back to Ignavar |
 | Crimson Gate (360,000 km) | M2, M3, M4, back to Ignavar |
+| Jade Gate (400,000 km) | R1, R2, R3, back to Ignavar |
+| Violet Gate (440,000 km) | S5, W1, P1, back to Ignavar |
 
-Each outer star's gate orbits it between its worlds, so you arrive in orbit round that star.
+Each star's gate orbits it between its worlds, so you arrive in orbit round that star.
 
 To look around without flying: Alt+F12, Cheats, Set Orbit, and pick a body.
 With CommNet switched on, probes have no signal out there; use crew.
@@ -117,7 +121,7 @@ Every one has its own map. Rocky worlds carry two landmarks in a mix no other ha
 ray craters, lone volcanoes, ice spirals, canyon mazes and more), each living world has its own layout of land and sea,
 and every giant shows something the others lack, from a hexagon at one pole to a single storm wider than a planet.
 
-### The outer systems (reached by the four roads)
+### The outer systems (reached by the Azure, Gold, Amber and Crimson roads)
 | Star | Worlds (moons after their planet) |
 |---|---|
 | PXA-A1 | Haskel, a glazed black rock; Pellorin, a dark wine-red giant, with Ysmere |
@@ -135,7 +139,7 @@ and every giant shows something the others lack, from a hexagon at one pole to a
 
 **Bold** worlds have breathable air and seas.
 
-### The first six stars (use Set Orbit; no gates)
+### The first six stars (reached by the Jade and Violet roads)
 | Star | World | What it is |
 |---|---|---|
 | PXA-R1 (old orange giant) | Veshtal | melted, tidally locked world of lava rivers |
@@ -154,7 +158,11 @@ and every giant shows something the others lack, from a hexagon at one pole to a
 | PXA-P1 (magnetar) | Nemmuth, Isarqe, Wyndrel | three small worlds, as around a real pulsar |
 
 ## With Stellar Effects installed
-`Configs/StellarEffects.cfg` loads only if that mod is present. It adds:
+StellarEffects' shaders are built for Windows only. On macOS and Linux none of its effects appear, so the pack draws
+without it there: Singularity's disk for Phoenix A, and its own coronas, winds and magnetar. Neither system has been
+tested by the author yet; reports are welcome on GitHub.
+
+`Configs/StellarEffects.cfg` loads only if that mod is present. On Windows it adds:
 - a raymarched disk for Phoenix A, with the far side of the disk bent over and under the hole (background stars are
   not bent). The plugin's stand-in disk and dust sparks switch off. Its jets stay, and replace Stellar Effects' own.
   PXA-X1 gets a small black hole, with short jets drawn by the plugin;

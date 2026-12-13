@@ -384,7 +384,8 @@ namespace PhoenixTex
             return t.ToString();
         }
 
-        // ---- the gates: four loops out of Ignavar's sky, three systems each ----
+        // ---- the gates: six loops out of Ignavar's sky, three systems each ----
+        // new loops go at the end: the gates are numbered in this order, and saves remember the numbers
         class Loop
         {
             public string Name, Colour, About;
@@ -402,7 +403,11 @@ namespace PhoenixTex
             new Loop { Name = "Amber", Colour = "1.00,0.60,0.20,1", About = "the orange stars K2 and K3 and the carbon star C1",
                        Stars = new[] { "PHA_K2", "PHA_K3", "PHA_C1" }, Orbit = new[] { 1.5, 0.9, 1.9 }, Home = 3.2e8 },
             new Loop { Name = "Crimson", Colour = "1.00,0.35,0.30,1", About = "the red dwarfs M2, M3 and M4",
-                       Stars = new[] { "PHA_M2", "PHA_M3", "PHA_M4" }, Orbit = new[] { 1.45, 1.3, 1.5 }, Home = 3.6e8 }
+                       Stars = new[] { "PHA_M2", "PHA_M3", "PHA_M4" }, Orbit = new[] { 1.45, 1.3, 1.5 }, Home = 3.6e8 },
+            new Loop { Name = "Jade", Colour = "0.40,0.95,0.55,1", About = "the old giant stars R1, R2 and R3",
+                       Stars = new[] { "PHA_R1", "PHA_R2", "PHA_R3" }, Orbit = new[] { 0.85, 1.0, 1.0 }, Home = 4.0e8 },
+            new Loop { Name = "Violet", Colour = "0.75,0.50,1.00,1", About = "the S-star S5, the white dwarf W1 and the magnetar P1",
+                       Stars = new[] { "PHA_S5", "PHA_W1", "PHA_P1" }, Orbit = new[] { 0.6, 1.47, 0.42 }, Home = 4.4e8 }
         };
 
         public class Gate
@@ -425,12 +430,13 @@ namespace PhoenixTex
                 {
                     string next = chain[(i + 1) % chain.Count];
                     Gate g = new Gate { Body = chain[i], Partner = next, Colour = loop.Colour, Index = index++ };
-                    string leads = next == home ? "back to Ignavar" : "on to PXA-" + next.Substring("PHA_Gate".Length);
+                    string to = next == home ? "Ignavar" : next.Substring("PHA_Gate".Length);
+                    string leads = next == home ? "back to Ignavar" : "on to PXA-" + to;
                     if (i == 0)
                     {
                         g.Host = "PHA_Ignavar";
                         g.Orbit = loop.Home;
-                        g.Shown = loop.Name + " Gate";
+                        g.Shown = loop.Name + " Gate (to " + to + ")";      // a gate's name says where it leads
                         g.Text = "A wormhole in Ignavar's sky. It leads out to " + loop.About + ", one after another, and home again.";
                     }
                     else
@@ -438,7 +444,7 @@ namespace PhoenixTex
                         string star = loop.Stars[i - 1];
                         g.Host = star;
                         g.Orbit = Math.Round(loop.Orbit[i - 1] * Systems.Au(star));
-                        g.Shown = star.Substring(4) + " Gate";
+                        g.Shown = star.Substring(4) + " Gate (to " + to + ")";
                         g.Text = "The " + loop.Name + " road's gate at PXA-" + star.Substring(4) + ". Fly through to go " + leads + ".";
                     }
                     all.Add(g);
@@ -451,7 +457,7 @@ namespace PhoenixTex
         {
             StringBuilder t = new StringBuilder(Generated);
             t.Append("// Wormhole gates to the outer systems (the jump is KopernicusExpansion's: pass closest approach inside 32 km).\n");
-            t.Append("//   Four one-way loops, each Ignavar -> three systems -> Ignavar: Azure, Gold, Amber and Crimson.\n");
+            t.Append("//   Six one-way loops, each Ignavar -> three systems -> Ignavar: Azure, Gold, Amber, Crimson, Jade and Violet.\n");
             t.Append("@Kopernicus:FOR[PhoenixA]:NEEDS[" + Needs + "]\n{\n");
             foreach (Gate g in Gates())
                 t.Append("\tBody\n\t{\n\t\tname = " + g.Body + "\n\t\tidentifier = PhoenixA/" + g.Body + "\n\t\tcacheFile = PhoenixA/Cache/" + g.Body + ".bin\n"

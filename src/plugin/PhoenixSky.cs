@@ -226,6 +226,8 @@ namespace PhoenixSky
         FieldInfo lensMaterial, lensCopyMaterial, lensRenderer;
         bool standingIn, lensHiddenByUs;
         bool otherDrawsHole;              // StellarEffects has its own black hole for our body
+        readonly List<string> disksToRestore = new List<string>();   // switched off for StellarEffects, which cannot draw here
+        float nextDiskCheck;
         float nextLensSearch;
         int lensSearches;
 
@@ -244,6 +246,7 @@ namespace PhoenixSky
                 Setup(JetReach(theirs));
                 FindSmallJets();
                 FindStellarEffectsStars();
+                FindDarkDisks();
                 if (otherDrawsHole)
                     Debug.Log("[PhoenixSky] StellarEffects draws " + settings.Body + ": stand-in black hole off (standIn = always to keep it)");
                 ready = true;
@@ -255,13 +258,28 @@ namespace PhoenixSky
             }
         }
 
-        // StellarEffects installed (checked by assembly, so no hard dependency): its black hole entry for this body
+        // checked by assembly, so no hard dependency
+        static bool StellarEffectsInstalled()
+        {
+            foreach (AssemblyLoader.LoadedAssembly a in AssemblyLoader.loadedAssemblies)
+                if (a.name == "StellarEffects") return true;
+            return false;
+        }
+
+        // StellarEffects ships its shaders built for Windows only. On macOS and Linux nothing of its appears, so
+        // nothing is left to it there.
+        static bool StellarEffectsCanDraw()
+        {
+            bool windows = Application.platform == RuntimePlatform.WindowsPlayer;
+            foreach (Shader s in Resources.FindObjectsOfTypeAll<Shader>())
+                if (s != null && s.name == "Hidden/StellarEffects/BlackHole") return SkyMath.OthersCanDraw(true, s.isSupported, windows);
+            return SkyMath.OthersCanDraw(false, false, windows);
+        }
+
+        // its black hole entry for this body, if it is there to draw it
         static ConfigNode StellarEffectsHole(string bodyName)
         {
-            bool loaded = false;
-            foreach (AssemblyLoader.LoadedAssembly a in AssemblyLoader.loadedAssemblies)
-                if (a.name == "StellarEffects") loaded = true;
-            if (!loaded) return null;
+            if (!StellarEffectsInstalled() || !StellarEffectsCanDraw()) return null;
             foreach (ConfigNode n in GameDatabase.Instance.GetConfigNodes("STELLAREFFECTS_BLACKHOLE"))
                 if (n.HasValue("body") && n.GetValue("body").Trim() == bodyName) return n;
             return null;
@@ -270,13 +288,56 @@ namespace PhoenixSky
         // the stars StellarEffects draws a ball of its own for: no face of ours goes over those
         void FindStellarEffectsStars()
         {
-            bool loaded = false;
-            foreach (AssemblyLoader.LoadedAssembly a in AssemblyLoader.loadedAssemblies)
-                if (a.name == "StellarEffects") loaded = true;
-            if (!loaded) return;
+            if (!StellarEffectsInstalled() || !StellarEffectsCanDraw()) return;
             foreach (string kind in new[] { "STELLAREFFECTS_NEUTRONSTAR", "STELLAREFFECTS_BLACKHOLE" })
                 foreach (ConfigNode n in GameDatabase.Instance.GetConfigNodes(kind))
                     if (n.HasValue("body")) drawnByStellarEffects.Add(n.GetValue("body").Trim());
+        }
+
+        // Configs/StellarEffects.cfg switches Singularity's own disk off where StellarEffects draws one (a config
+        // cannot tell which system it is on). Where StellarEffects cannot draw, those disks have to come back.
+        void FindDarkDisks()
+        {
+            disksToRestore.Clear();
+            if (!StellarEffectsInstalled() || StellarEffectsCanDraw()) return;
+            foreach (ConfigNode n in GameDatabase.Instance.GetConfigNodes("STELLAREFFECTS_BLACKHOLE"))
+                if (n.HasValue("body") && SkyMath.DiskIsOurs(settings.Body, n.GetValue("body").Trim())) disksToRestore.Add(n.GetValue("body").Trim());
+            Debug.Log("[PhoenixSky] StellarEffects cannot draw on this machine (its shaders are built for Windows): drawing without it");
+        }
+
+        void RestoreDisks()
+        {
+            if (disksToRestore.Count == 0 || Time.realtimeSinceStartup < nextDiskCheck) return;
+            nextDiskCheck = Time.realtimeSinceStartup + 5f;
+            const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            for (int i = disksToRestore.Count - 1; i >= 0; i--)
+            {
+                string name = disksToRestore[i];
+                CelestialBody b = FlightGlobals.Bodies.Find(x => x.bodyName == name);
+                if (b == null || b.scaledBody == null) continue;
+                foreach (MonoBehaviour c in b.scaledBody.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (c == null || c.GetType().Name != "SingularityObject") continue;
+                    disksToRestore.RemoveAt(i);
+                    try
+                    {
+                        FieldInfo use = c.GetType().GetField("useAccretionDisk", Any);
+                        MethodInfo configure = c.GetType().GetMethod("ConfigureAccretionDisk", Any, null, Type.EmptyTypes, null);
+                        if (use == null || configure == null) Debug.LogWarning("[PhoenixSky] this Singularity has no way to switch a disk on");
+                        else if (!(bool)use.GetValue(c))
+                        {
+                            use.SetValue(c, true);
+                            configure.Invoke(c, null);
+                            Debug.Log("[PhoenixSky] Singularity's disk switched back on for " + name);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogWarning("[PhoenixSky] could not switch on the disk of " + name + ": " + e.Message);
+                    }
+                    break;
+                }
+            }
         }
 
         // The star's own face over the game's ball, once the disk is big enough to see. Returns how much of it shows.
@@ -709,6 +770,7 @@ namespace PhoenixSky
             double radius = SkyMath.ProxyRadius(cam.farClipPlane);
             float day = (float)Daylight(camWorld, distance < soi);
 
+            RestoreDisks();
             foreach (SkyLayer l in all) l.Begin(radius);
 
             double seconds = Time.realtimeSinceStartup;

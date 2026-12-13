@@ -139,7 +139,7 @@ public static class ConfigTests
                 if (top.Name.StartsWith("@Kopernicus"))
                     foreach (CfgNode b in top.Nodes)
                         if (b.Name == "Body") d.Add(b.Value("name"), b);     // Add throws on duplicates
-        Check.True(d.Count == 121, "121 bodies, got " + d.Count);
+        Check.True(d.Count == 129, "129 bodies, got " + d.Count);
         return d;
     }
 
@@ -182,7 +182,7 @@ public static class ConfigTests
     // Coined names, checked against the installed mods and a web search on 2026-12-08.
     public static void WorldsCarryTheirOwnNames()
     {
-        string wanted = "A1 Gate,Aldwen,Amber Gate,Arvund,Azrik,Azure Gate,Belune,Brevane,Brisael,C1 Gate,Caddoc,Calivarn,Calivarn Gate,Cindrel,Cinerath,Cinerath Gate,Corrim,Corvenne,Crimson Gate,Dathe,Delvaro,Dreval,Duskel,Embrel,Enniv,F1 Gate,F2 Gate,Faruna,Gelumbra,Ghorran,Gold Gate,Gresk,Haskel,Hethrin,Hollin,Ignavar,Ignavar Home Gate,Ignavar Tour Gate,Irrel,Isarqe,Ixmeru,K1 Gate,K2 Gate,K3 Gate,Kethra,Lumeth,M2 Gate,M3 Gate,M4 Gate,Maelith,Marwake,Maubrel,Morvath,Nemmuth,Nidelle,Nimbari,Nokta,Olvarre,Oriq,Ormune,Ostrey,PXA-A1,PXA-C1,PXA-D1,PXA-D2,PXA-D3,PXA-D4,PXA-E1,PXA-E1b,PXA-F1,PXA-F2,PXA-G1,PXA-K1,PXA-K2,PXA-K3,PXA-M1,PXA-M2,PXA-M3,PXA-M4,PXA-P1,PXA-R1,PXA-R2,PXA-R3,PXA-S1,PXA-S2,PXA-S3,PXA-S4,PXA-S5,PXA-V1,PXA-W1,PXA-X1,PXA-X1b,PXA-Y1,PXA-Y2,Pellorin,Phoenix A,Phoenix A Gate,Quenby,Quillara,Rukmar,Scorvik,Sivrane,Skeldrin,Skerrow,Solvash,Sorvaine,Thalquen,Tolvane,Torvik,Vandrel,Veshtal,Vigilorn,Vigilorn Gate,Voshti,Wenlo,Wyndrel,Y1 Gate,Y2 Gate,Yselde,Ysmere,Zephrine";
+        string wanted = "A1 Gate,Aldwen,Amber Gate,Arvund,Azrik,Azure Gate,Belune,Brevane,Brisael,C1 Gate,Caddoc,Calivarn,Calivarn Gate,Cindrel,Cinerath,Cinerath Gate,Corrim,Corvenne,Crimson Gate,Dathe,Delvaro,Dreval,Duskel,Embrel,Enniv,F1 Gate,F2 Gate,Faruna,Gelumbra,Ghorran,Gold Gate,Gresk,Haskel,Hethrin,Hollin,Ignavar,Ignavar Home Gate,Ignavar Tour Gate,Irrel,Isarqe,Ixmeru,Jade Gate,K1 Gate,K2 Gate,K3 Gate,Kethra,Lumeth,M2 Gate,M3 Gate,M4 Gate,Maelith,Marwake,Maubrel,Morvath,Nemmuth,Nidelle,Nimbari,Nokta,Olvarre,Oriq,Ormune,Ostrey,P1 Gate,PXA-A1,PXA-C1,PXA-D1,PXA-D2,PXA-D3,PXA-D4,PXA-E1,PXA-E1b,PXA-F1,PXA-F2,PXA-G1,PXA-K1,PXA-K2,PXA-K3,PXA-M1,PXA-M2,PXA-M3,PXA-M4,PXA-P1,PXA-R1,PXA-R2,PXA-R3,PXA-S1,PXA-S2,PXA-S3,PXA-S4,PXA-S5,PXA-V1,PXA-W1,PXA-X1,PXA-X1b,PXA-Y1,PXA-Y2,Pellorin,Phoenix A,Phoenix A Gate,Quenby,Quillara,R1 Gate,R2 Gate,R3 Gate,Rukmar,S5 Gate,Scorvik,Sivrane,Skeldrin,Skerrow,Solvash,Sorvaine,Thalquen,Tolvane,Torvik,Vandrel,Veshtal,Vigilorn,Vigilorn Gate,Violet Gate,Voshti,W1 Gate,Wenlo,Wyndrel,Y1 Gate,Y2 Gate,Yselde,Ysmere,Zephrine";
         Dictionary<string, double> existing = Existing();
         List<string> names = new List<string>();
         foreach (CfgNode b in Bodies().Values)
@@ -190,6 +190,7 @@ public static class ConfigTests
             string shown = b.Node("Properties").Value("displayName");
             Check.True(shown.EndsWith("^N"), shown + " has the name tag");
             shown = shown.Substring(0, shown.Length - 2);
+            if (b.Node("Wormhole") != null && shown.Contains(" (to ")) shown = shown.Substring(0, shown.IndexOf(" (to ", StringComparison.Ordinal));   // checked below
             Check.True(!existing.ContainsKey(shown), shown + " is not an installed body");
             names.Add(shown);
         }
@@ -283,7 +284,7 @@ public static class ConfigTests
             double parentRadius = bodies.ContainsKey(parent) ? Radius(bodies[parent]) : 600000;
             Check.True(reach < Sma(b.Value) - parentRadius, b.Key + " lensing does not cut into " + parent);
         }
-        Check.True(gates == 22, "twenty-two gates, got " + gates);
+        Check.True(gates == 30, "thirty gates, got " + gates);
         // the sky plugin dresses every one of them, and nothing else, in a colour of its own
         List<CfgNode> dressed = All("PHOENIX_GATE");
         Check.True(dressed.Count == gates, "a surround for each gate, got " + dressed.Count);
@@ -295,9 +296,10 @@ public static class ConfigTests
             Check.True(n.Value("colour").Split(',').Length == 3, name + " has a colour");
             seen.Add(name);
         }
-        // the four outer roads: each visits its three stars and comes home
-        string[,] roads = { { "Azure", "PHA_A1,PHA_F1,PHA_F2" }, { "Gold", "PHA_Y1,PHA_Y2,PHA_K1" }, { "Amber", "PHA_K2,PHA_K3,PHA_C1" }, { "Crimson", "PHA_M2,PHA_M3,PHA_M4" } };
-        for (int r = 0; r < 4; r++)
+        // the six outer roads: each visits its three stars and comes home
+        string[,] roads = { { "Azure", "PHA_A1,PHA_F1,PHA_F2" }, { "Gold", "PHA_Y1,PHA_Y2,PHA_K1" }, { "Amber", "PHA_K2,PHA_K3,PHA_C1" }, { "Crimson", "PHA_M2,PHA_M3,PHA_M4" },
+                            { "Jade", "PHA_R1,PHA_R2,PHA_R3" }, { "Violet", "PHA_S5,PHA_W1,PHA_P1" } };
+        for (int r = 0; r < roads.GetLength(0); r++)
         {
             string home = "PHA_Gate" + roads[r, 0], stop = home;
             Check.True(Parent(bodies[home]) == "PHA_Ignavar", home + " hangs at Ignavar");
@@ -317,6 +319,60 @@ public static class ConfigTests
     static string Partner(Dictionary<string, CfgNode> bodies, string name)
     {
         return bodies[name].Node("Wormhole").Value("partner");
+    }
+
+    // a gate's name says where it leads: the world or star its partner hangs at
+    public static void GateNamesSayWhereTheyLead()
+    {
+        Dictionary<string, CfgNode> bodies = Bodies();
+        foreach (KeyValuePair<string, CfgNode> b in bodies)
+        {
+            if (b.Value.Node("Wormhole") == null) continue;
+            string there = Parent(bodies[Partner(bodies, b.Key)]).Replace("PHA_", "");
+            string shown = b.Value.Node("Properties").Value("displayName");
+            Check.True(shown.EndsWith(" (to " + there + ")^N"), b.Key + " is called " + shown + " but leads to " + there);
+        }
+    }
+
+    // every world round a star can be flown to: gate to gate from Kerbin, flying freely inside each system
+    public static void EveryStarWithWorldsCanBeFlownTo()
+    {
+        Dictionary<string, CfgNode> bodies = Bodies();
+        List<string> reached = new List<string> { "Kerbin" };
+        for (int i = 0; i < reached.Count; i++)
+            foreach (KeyValuePair<string, CfgNode> b in bodies)
+            {
+                if (b.Value.Node("Wormhole") == null || Parent(b.Value) != reached[i]) continue;
+                string there = Parent(bodies[Partner(bodies, b.Key)]);
+                if (!reached.Contains(there)) reached.Add(there);
+            }
+        int worlds = 0;
+        foreach (CfgNode b in bodies.Values)
+        {
+            string host = Parent(b);
+            if (!host.StartsWith("PHA_") || bodies[host].Node("ScaledVersion").Value("type") != "Star"
+                || b.Node("ScaledVersion").Value("type") == "Star" || b.Node("Wormhole") != null) continue;
+            Check.True(reached.Contains(host), b.Value("name") + " round " + host + " cannot be flown to");
+            worlds++;
+        }
+        Check.True(worlds > 30, "looked at only " + worlds + " worlds");
+    }
+
+    // no gate's orbit meets the sphere of influence of a world going round the same body, however stretched its path
+    public static void GatesKeepClearOfPassingWorlds()
+    {
+        Dictionary<string, CfgNode> bodies = Bodies();
+        foreach (CfgNode g in bodies.Values)
+        {
+            if (g.Node("Wormhole") == null) continue;
+            foreach (CfgNode b in bodies.Values)
+            {
+                if (b == g || Parent(b) != Parent(g) || b.Node("ScaledVersion").Value("type") == "Star") continue;
+                double stretch = b.Node("Orbit").Number("eccentricity");
+                double near = Sma(b) * (1 - stretch) - Soi(b), far = Sma(b) * (1 + stretch) + Soi(b);
+                Check.True(Sma(g) + Soi(g) < near || Sma(g) - Soi(g) > far, g.Value("name") + " crosses " + b.Value("name"));
+            }
+        }
     }
 
     public static void DiskAndPlanetOrbitsAreSquareToTheJets()

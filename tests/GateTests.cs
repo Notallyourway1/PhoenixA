@@ -75,6 +75,53 @@ public static class GateShapeTests
         foreach (RecordingMesh m in Draw(10, 4, 0f)) Check.True(m.Quads.Count == 0, "no strength, nothing drawn");
     }
 
+    // from one frame to the next (a sixtieth of a second) nothing that can be seen jumps or flickers
+    public static void NothingJumpsBetweenFrames()
+    {
+        double throat = SkyGate.Throat(0.5), unit = SkyGate.Seen(throat, 10 * throat);
+        foreach (double t in new[] { 0.0, 3.3, 71.9, 3600.4, 100000.2 })
+        {
+            RecordingMesh[] a = Draw(10, t), b = Draw(10, t + 1.0 / 60);
+            for (int k = 0; k < 2; k++)                          // the glow and the wisps: the sparks come and go
+            {
+                Check.True(a[k].Positions.Count == b[k].Positions.Count, "part " + k + " keeps its points");
+                for (int i = 0; i < a[k].Positions.Count; i++)
+                {
+                    double was = a[k].Colours[i].a, now = b[k].Colours[i].a, slid = Math.Abs(a[k].Vs[i] - b[k].Vs[i]);
+                    Check.True(Math.Abs(was - now) < 0.02, "part " + k + " flickers by " + Math.Abs(was - now) + " at " + t);
+                    Check.True(Math.Min(slid, Math.Abs(1 - slid)) < 0.01, "part " + k + " picture jumps " + slid + " at " + t);
+                    if (was > 0.01 || now > 0.01)
+                        Check.True((a[k].Positions[i] - b[k].Positions[i]).Length < 0.04 * unit,
+                                   "part " + k + " leaps " + (a[k].Positions[i] - b[k].Positions[i]).Length / unit + " at " + t);
+                }
+            }
+        }
+    }
+
+    // the glow round the window is one skin: no hard step across it, and nothing left at either of its edges
+    public static void TheGlowHasNoHardEdge()
+    {
+        foreach (int seed in new[] { 1, 99, 4321 })
+        {
+            RecordingMesh light = Draw(10, 12.5, 1f, seed)[0];
+            int rows = 0;                                        // the glow is drawn first, its first row on the inner edge
+            while (rows + 1 < light.Positions.Count
+                   && (light.Positions[rows + 1] - light.Positions[0]).Length > (light.Positions[rows] - light.Positions[0]).Length) rows++;
+            rows++;
+            Check.True(rows >= 16, "a fine profile, rows " + rows);
+            for (int a = 0; a <= SkyGate.Around; a++)
+            {
+                Check.True(light.Colours[a * rows].a < 0.01, "inner edge " + light.Colours[a * rows].a);
+                Check.True(light.Colours[a * rows + rows - 1].a < 0.01, "outer edge " + light.Colours[a * rows + rows - 1].a);
+                for (int i = 0; i + 1 < rows; i++)
+                {
+                    double step = Math.Abs(light.Colours[a * rows + i + 1].a - light.Colours[a * rows + i].a);
+                    Check.True(step < 0.3, "a step of " + step + " at row " + i);      // a hard-edged band steps by 0.9
+                }
+            }
+        }
+    }
+
     public static void ItIsDrawnInFrontOfTheLensAndLooksTheSame()
     {
         double lens = SkyGate.Lens(0.5, 0.3);

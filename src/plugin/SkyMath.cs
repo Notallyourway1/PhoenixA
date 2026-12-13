@@ -223,6 +223,27 @@ namespace PhoenixSky
             return (distance + enclosingRadius) / MetresPerScaledUnit > 0.9 * farClipScaled;
         }
 
+        // Whether another mod's shader can run on this machine. If it is loaded, ask it; if it is not loaded yet, take
+        // it for what it is today, a shader built for Windows only.
+        public static bool OthersCanDraw(bool loaded, bool supported, bool windows)
+        {
+            return loaded ? supported : windows;
+        }
+
+        // Whether a black hole in StellarEffects' list is one of this pack's, whose disk our own config switched off.
+        // Other packs' black holes are in the same list, and theirs are not ours to touch.
+        public static bool DiskIsOurs(string hole, string body)
+        {
+            return body != null && (body == hole || body.StartsWith("PHA_", StringComparison.Ordinal));
+        }
+
+        // Our particle shader is compiled into a bundle built for Windows. Wherever that cannot run, the material has
+        // to be given the game's own shader, or Unity paints the particles solid magenta.
+        public static bool NeedsGameShader(bool supported, bool ours, bool windows)
+        {
+            return !supported || (ours && !windows);
+        }
+
         // Whether to draw the stand-in black hole. "needed": the real one is beyond the far plane. "otherDraws": another
         // renderer (StellarEffects) already draws this hole, which "auto" yields to so there are never two disks.
         public static bool StandInWanted(string mode, bool needed, bool otherDraws)
