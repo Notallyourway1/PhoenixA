@@ -21,6 +21,7 @@ namespace PhoenixSky
             StockSuns.Hook();
             GroundStations.Hook();
             HomeLight.Hook();
+            AngleGuard.Hook();
             Debug.Log("[PhoenixSky] far space: ready");
         }
 

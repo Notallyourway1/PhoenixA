@@ -454,5 +454,19 @@ namespace PhoenixSky
             double inverse = 1.0 / (1.0 - beta * cosToViewer), boost = inverse * inverse;
             return Math.Max(0.25, Math.Min(2.5, boost));
         }
+
+        // The game tidies an angle into one turn by taking a whole turn off it, or adding one, again and again
+        // (UtilMath.ClampRadians and ClampRadiansPI). The angle its transfer planner works out between Phoenix A and a planet
+        // of Kerbol is thousands of billions of radians: that takes hours, and past about 6e16, where taking a turn off no
+        // longer changes the number, it never ends; nor does it on an infinite angle. This takes the whole turns off at once,
+        // exactly, so the game has at most one left to take. An angle the game tidies quickly anyway is left as it is.
+        public const double QuickTurns = 1000;
+
+        public static double FewTurns(double radians)
+        {
+            if (double.IsInfinity(radians)) return double.NaN;
+            if (!(Math.Abs(radians) > QuickTurns)) return radians;
+            return radians % (2 * Math.PI);
+        }
     }
 }

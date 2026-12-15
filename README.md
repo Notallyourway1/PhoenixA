@@ -35,8 +35,8 @@ when the map is zoomed far out, in a gate, or when moved with the cheat menu; th
 Unity 6 (KSP Retooled 1.13.1). It has also been loaded and flown in a plain KSP 1.12.5 (orbits round Kerbin, Brisael,
 Vardusk and Phoenix A, and spinning crafts under physics time warp, all stable), and every call the plugin makes is
 checked against the files of both games. The star shaders for Mac and Linux have been built but never run on those
-systems. One thing seen on plain 1.12.5, with or without this pack: moving a craft to a close orbit of Phoenix A with the
-cheat menu while the map was zoomed far out froze the game. The cause is not found.
+systems. V0.4 could freeze the game for hours when a craft came to Phoenix A with the map open: the game's own transfer
+planner tidied a huge angle one turn at a time. The pack now cuts such angles down first.
 
 ## Install
 **Required.** Install these first, following each one's own instructions:
