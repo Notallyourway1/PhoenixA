@@ -55,7 +55,8 @@ Every gate's name says where it leads.
 | Cinerath Gate (to Vigilorn) | orbiting Cinerath |
 | Vigilorn Gate (to Ignavar) | orbiting Vigilorn |
 
-Six more gates in Ignavar's sky open one-way roads to the other systems. Each road visits three stars and comes home:
+Seven more gates in Ignavar's sky open one-way roads. Six visit three stars each; the Silver road visits the worlds
+closest to the black hole. Every road comes home:
 
 | Gate at Ignavar | Road |
 |---|---|
@@ -65,22 +66,41 @@ Six more gates in Ignavar's sky open one-way roads to the other systems. Each ro
 | Crimson Gate (360,000 km) | M2, M3, M4, back to Ignavar |
 | Jade Gate (400,000 km) | R1, R2, R3, back to Ignavar |
 | Violet Gate (440,000 km) | S5, W1, P1, back to Ignavar |
+| Silver Gate (480,000 km) | Vardusk, Thessryn, Ossuvar, Aubrin, back to Ignavar |
 
 Each star's gate orbits it between its worlds, so you arrive in orbit round that star.
 
-To look around without flying: Alt+F12, Cheats, Set Orbit, and pick a body.
-With CommNet switched on, probes have no signal out there; use crew.
+**Wormhole Atlas.** The ring button on the toolbar (flight, map view and tracking station) lists every world. Pick one
+to see which gates to fly into, in order; a click targets the first or shows it on the map. Away from home it also says
+how far you are from the black hole and how much slower your clocks run.
 
-## Worlds
+**Signals.** Each gate mouth carries a relay as strong as an RA-100, and the two mouths of a gate are joined, so a probe
+keeps its link home as long as it can reach a gate's relay or your own relay satellites. `Configs/Comms.cfg` switches
+this off (`enabled = false`) or changes the strength. A mod that replaces CommNet keeps its own network instead.
+
+To look around without flying: Alt+F12, Cheats, Set Orbit, and pick a body.
+
+## Worlds round the black hole
+From the innermost outwards. The first six are reached by the Silver road, the others by the Ignavar Tour Gate.
+
 | World | What it is |
 |---|---|
-| Calivarn | scorched basalt with glowing fissures (innermost) |
+| Vardusk | the bare iron core of a giant stripped by the black hole, one face always in the glare; the richest ore |
+| Thessryn | a small world of rock and ice boiling away, trailing a long tail |
+| Ossuvar | dark indigo giant torn open along its belts by glowing rifts |
+| - Kovarre | olive-green ore moon of terraces and canyons |
+| - Penumel | mauve cratered moon with long cliffs |
+| Aubrin | **breathable** air, deep blue seas and violet forests under the accretion disk |
+| Calivarn | scorched basalt with glowing fissures |
 | Ignavar | crimson gas giant |
 | - Scorvik | sulfur volcano moon |
 | - Nidelle | ocean moon with breathable air |
 | - Gelumbra | cracked ice moon |
 | Cinerath | ash desert with a great rift |
 | Vigilorn | frozen outer world (outermost) |
+
+The six inner worlds circle at about 100 to 200 horizon radii, well outside the disk. Their science is worth half as
+much again. A kerbal can walk on any of them, though parts run hot in the glare. All have ore to mine except the giant.
 
 ## Stars of the nucleus
 33 stars, modelled on what is seen around real supermassive black holes. Each has its own face when you are close
@@ -95,6 +115,12 @@ field turning with it and a beam from each magnetic pole.
 
 The two close pairs trade gas. Where the winds of E1 and E1b run into each other stands a glowing, churning front,
 and X1b pours a stream of gas across to the black hole X1, which winds in round it.
+
+The faces and coronas are worked out pixel by pixel by a shader: granules that boil, filaments on the hot stars, a few
+great churning cells on the giants, and rays that stream away. The pack carries one build of it for Windows, one for
+macOS and one for Linux, and the game loads the one that matches; where none can run, the same stars are drawn from
+simpler shapes. The macOS and Linux builds have not been tried on those systems yet: if a star looks wrong there, set
+`starShaders = false` (see below).
 
 | Stars | What they are | Orbits |
 |---|---|---|
@@ -168,18 +194,18 @@ tested by the author yet; reports are welcome on GitHub.
   PXA-X1 gets a small black hole, with short jets drawn by the plugin;
 - spinning beams and a magnetic field for the magnetar PXA-P1 (one turn in 3.76 s);
 - nebulae round PXA-V1 (two lobes), PXA-W1 (a ring holding its worlds) and PXA-G1 (a dust cocoon);
-- boiling-off tails on Ixmeru and the comet Skeldrin, and aurorae on Quillara and Aldwen.
+- boiling-off tails on Ixmeru, Thessryn and the comet Skeldrin, and aurorae on Quillara and Aldwen.
 
 ## With the visual mods installed
 Each of these loads only if its mod is there.
-- **Scatterer** (Configs/Scatterer*.cfg): a sky and glowing limb for every world with air (29 of them), each lit by
+- **Scatterer** (Configs/Scatterer*.cfg): a sky and glowing limb for every world with air (31 of them), each lit by
   its own star, seas on the living worlds and Nidelle, and eclipses from moons. It needs a Scatterer config pack, such
   as StockScattererConfigs. The first load after installing takes longer while Scatterer works out the new skies.
 - **blackrack's volumetric clouds, V5** (Configs/Clouds*.cfg): water weather over the living worlds (with silent
   lightning over most), thin dust and ice over the cold ones, heavy overcast under the thick atmospheres, a deep banded
   deck with drifting storms and lightning on every giant, and eclipse shadows. The free EVE draws only the flat layers.
   The giants' decks show only in flight.
-- **Parallax Continued** (Configs/Parallax.cfg, Scatters.cfg): close-up terrain on all 54 worlds with ground, textured
+- **Parallax Continued** (Configs/Parallax.cfg, Scatters.cfg): close-up terrain on all 59 worlds with ground, textured
   by height and slope, coloured by each world's own map, and each with a mix of ground no other world has. On it stand
   that world's own structures: basalt columns, chimneys, arches, crystal clusters, ice blades, rock spires and more,
   with its own small stones underfoot, and trees, mushrooms and stranger plants on the living worlds. The large ones
@@ -217,7 +243,7 @@ across a degree or so. It is a picture only: it does not push or heat a ship.
 ## The wider sky, and the giants
 Inside the nucleus the sky is crowded with stars, thickening towards the black hole (they are too many to be
 bodies: points you cannot fly to). From Kerbin the host galaxy shows its star clouds, dust lanes, globular clusters
-and neighbouring galaxies. The eleven gas giants have curling bands, eddies and polar storms; five of them have
+and neighbouring galaxies. The twelve gas giants have curling bands, eddies and polar storms; five of them have
 rings (looks only: you can fly through them). Polar ice on the rocky worlds has torn edges.
 `fieldBrightness` and `galaxyBrightness` in `Configs/Sky.cfg` set the strength of the two skies.
 
@@ -226,11 +252,35 @@ Some sun flare packs keep Kerbol's flare at the same strength at any distance. T
 5e13 m from Kerbol, well beyond the outermost stock planet, and leaves a faint star. Turn this off with
 `dimDistantKerbol = false` in `Configs/Sky.cfg`.
 
+## Starting out there (the home switch)
+A new game can begin with the Space Center on one of nine worlds of the pack instead of Kerbin. Write the world's name
+in place of `False` in `GameData/PhoenixA/HomeSwitch.cfg` (the file lists them, with what each is like), then start a
+NEW game. Kerbin becomes a far-off world worth exploring: it has no launch sites then, and its science is worth more.
+Every star keeps the strength it was made with.
+- Keep each save with the setting it was begun with. An update of the pack puts the file back to `False`; the file says
+  how to keep your choice in a file of your own.
+- If the name is none of the nine (`False` or `Kerbin` keep the Space Center on Kerbin), or another mod's home switch is
+  on as well, a message at the Space Center says so.
+- With another pack's home switch on instead (Cosmic Serenity's or Kcalbeloh's), this pack's stars still keep their
+  strength. Kcalbeloh's gives the name Kerbin to its own world and keeps the old Kerbin as Nibrek: the gate to Phoenix A
+  stays with it, beyond Minmus as always. With Kcalbeloh's `RemoveKerbolWhenHomeSwitch` on, or its `Wormholes` off,
+  Nibrek is gone or out of reach, and the gate hangs close over the new home instead.
+- Use one home switch at a time.
+
 ## Settings
 `Configs/Sky.cfg`: brightness of jets, lobes, galaxy, core, stars, solar wind and gates (`windBrightness`,
-`gateBrightness`), `starSurfaces = true|false` (the stars' own faces), and `standIn = auto|always|never`
+`gateBrightness`), `starSurfaces = true|false` (the stars' own faces), `starShaders = true|false` (the per-pixel
+faces and coronas; set it to false if a star looks wrong or the frame rate drops near one), and `standIn = auto|always|never`
 (the simpler black hole drawn when the real one is too far away for the game's camera). `auto` leaves Phoenix A
 to Stellar Effects when that is installed; if you switch off or remove Phoenix A's black hole in Stellar Effects' window, use `always`.
+
+### Lower-end computers
+Singularity draws every wormhole and black hole through a 2048 pixel map, over 100 MB of video memory each, and this
+pack has 37. `saveLensMemory = true` lets go of the maps of gates too far off to see. `lensQuality = auto` also has
+Singularity draw smaller maps on a smaller computer: 1024 pixels with less than 11 GB of graphics memory, 512 with less
+than about 5 GB or with under 11 GB of system memory. `high`, `medium` and `low` choose full size, 1024 and 512
+yourself. Singularity has one size for all mods, so other lenses get it too; restart the game after changing it.
+`starShaders = false` helps if the frame rate drops near a star on integrated graphics.
 
 ## If something odd shows up near the black hole
 Press Ctrl+Shift+F10 (map view, tracking station, flight or space centre). Each press steps through:
@@ -239,7 +289,8 @@ step and KSP.log gets a `[PhoenixSky]` line. If the odd shape is still there wit
 drawn by the game or another mod, not this one.
 
 ## Removing it
-Bring your craft home first, then delete `GameData/PhoenixA`.
+Bring your craft home first, then delete `GameData/PhoenixA`. A game begun with the home switch on cannot be played
+without the pack.
 
 ## About
 All textures, configs, names and code here are original; the textures are generated from noise.

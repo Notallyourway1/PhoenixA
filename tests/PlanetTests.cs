@@ -51,7 +51,9 @@ public static class PlanetTests
             { "PHA_Y2", "Faruna,Gresk,Nimbari" }, { "PHA_K1", "Irrel,Morvath,Solvash" }, { "PHA_Morvath", "Caddoc" },
             { "PHA_K2", "Arvund,Duskel,Zephrine" }, { "PHA_K3", "Hethrin,Olvarre" }, { "PHA_Olvarre", "Skerrow" },
             { "PHA_M2", "Embrel,Rukmar,Torvik,Yselde" }, { "PHA_M3", "Azrik,Belune,Corrim,Dathe,Enniv" }, { "PHA_M4", "Voshti,Wenlo" },
-            { "PHA_C1", "Ghorran,Maelith" }, { "PHA_Maelith", "Nokta" }
+            { "PHA_C1", "Ghorran,Maelith" }, { "PHA_Maelith", "Nokta" },
+            // the worlds closest to the black hole itself
+            { "PhoenixA", "Aubrin,Ossuvar,Thessryn,Vardusk" }, { "PHA_Ossuvar", "Kovarre,Penumel" }
         };
         Check.True(byHost.Count == expected.GetLength(0), "hosts, got " + Joined(byHost.Keys));
         for (int i = 0; i < expected.GetLength(0); i++)
@@ -70,7 +72,7 @@ public static class PlanetTests
     {
         Check.True(File.Exists(ConfigFile), "Planets.cfg exists");
         string onDisk = File.ReadAllText(ConfigFile).Replace("\r\n", "\n");
-        string made = Systems.Config().Replace("\r\n", "\n");
+        string made = Systems.Config(Path.Combine(TestPaths.Root, "GameData", "PhoenixA", "Textures", "PluginData")).Replace("\r\n", "\n");
         if (onDisk != made)
         {
             int at = 0;
@@ -104,7 +106,7 @@ public static class PlanetTests
         Dictionary<string, bool> seen = new Dictionary<string, bool>();
         foreach (PlanetSpec p in Systems.Planets)
         {
-            if (seen.ContainsKey(p.Host)) continue;
+            if (p.Host == "PhoenixA" || seen.ContainsKey(p.Host)) continue;      // the black hole has no sphere to stay inside
             seen[p.Host] = true;
             CfgNode host = Body(p.Host), parent = Body(Host(host));
             double periapsis = Number(host, "Orbit", "semiMajorAxis") * (1 - Number(host, "Orbit", "eccentricity"));
@@ -139,12 +141,128 @@ public static class PlanetTests
             if (host.Node("ScaledVersion").Value("type") != "Star") continue;
             CfgNode light = host.Node("ScaledVersion").Node("Light");
             Check.True(light.Value("givesOffLight") == "true" && light.Number("luminosity") > 0, p.Host + " lights its worlds");
-            double au = light.Number("sunAU");
+            // Kopernicus takes "luminosity" as the light the star gives at Kerbin's distance from Kerbol, whatever its
+            // sunAU says: this is how far from the star the light really is as strong as at Kerbin
+            double au = KerbinDistance * Math.Sqrt(light.Number("luminosity") / 1360);
             CfgNode b = Body("PHA_" + p.Name);
             double a = Number(b, "Orbit", "semiMajorAxis"), e = Number(b, "Orbit", "eccentricity");
             Check.True(a * (1 - e) >= 0.15 * au, p.Name + " is not scorched into the star's glare");
             Check.True(a * (1 + e) <= 6 * au, p.Name + " is not out in the dark: " + (a * (1 + e) / au).ToString("F1") + " au");
         }
+    }
+
+    const double KerbinDistance = 13599840256.0;
+
+    // a hundred times Kerbin's sunlight, which stock parts still survive
+    const double Survivable = 136000;
+
+    static IEnumerable<KeyValuePair<string, CfgNode>> LitStars()
+    {
+        foreach (KeyValuePair<string, CfgNode> b in ConfigTests.Bodies())
+        {
+            CfgNode scaled = b.Value.Node("ScaledVersion");
+            CfgNode light = scaled == null ? null : scaled.Node("Light");
+            if (light != null && light.Value("givesOffLight") != "false") yield return new KeyValuePair<string, CfgNode>(b.Key, light);
+        }
+    }
+
+    // Phoenix A's own worlds are written by hand, the rest come from the spec
+    static bool HasWorlds(string star)
+    {
+        if (star == "PhoenixA") return true;
+        foreach (PlanetSpec p in Systems.Planets)
+            if (p.Host == star) return true;
+        return false;
+    }
+
+    // a star's number has to carry its brightness, or dim stars cook their worlds and bright ones leave theirs dark
+    public static void EveryStarWithWorldsGivesKerbinsLightAtItsOwnDistance()
+    {
+        foreach (KeyValuePair<string, CfgNode> s in LitStars())
+        {
+            if (!HasWorlds(s.Key)) continue;
+            double there = s.Value.Number("luminosity") * Math.Pow(KerbinDistance / s.Value.Number("sunAU"), 2);
+            Check.True(Math.Abs(there - 1360) < 14, s.Key + " gives " + there.ToString("G4") + " W/m2 at its own distance");
+        }
+    }
+
+    // a giant at its true strength would burn anything that came near, and with no worlds it has nothing to light
+    public static void AStarWithoutWorldsCanBeFlownUpTo()
+    {
+        foreach (KeyValuePair<string, CfgNode> s in LitStars())
+        {
+            if (HasWorlds(s.Key)) continue;
+            double number = s.Value.Number("luminosity");
+            double close = number * Math.Pow(KerbinDistance / 5e9, 2);
+            Check.True(close < Survivable, s.Key + " gives " + close.ToString("G3") + " W/m2 five million km from its surface");
+            Check.True(number >= 1360, s.Key + " is cooler than Kerbol");
+        }
+    }
+
+    // PXA-X1b sits close beside the small black hole, and its heat must not put the black hole out of reach
+    public static void TheSmallBlackHoleCanBeVisited()
+    {
+        CfgNode b = Body("PHA_X1b");
+        double gap = Number(b, "Orbit", "semiMajorAxis") - Number(b, "Properties", "radius");
+        double flux = b.Node("ScaledVersion").Node("Light").Number("luminosity") * Math.Pow(KerbinDistance / gap, 2);
+        Check.True(flux < Survivable, "PXA-X1b gives " + flux.ToString("G3") + " W/m2 at the black hole");
+    }
+
+    // a ball of gas whose equator nears orbital speed flies apart; no star may turn that fast (the black hole may:
+    // it has no surface to lose)
+    public static void NoStarOrWorldSpinsFastEnoughToFlyApart()
+    {
+        foreach (KeyValuePair<string, CfgNode> b in ConfigTests.Bodies())
+        {
+            CfgNode p = b.Value.Node("Properties");
+            if (b.Key == "PhoenixA" || p == null || p.Value("rotationPeriod") == null) continue;
+            double radius = p.Number("radius");
+            double equator = 2 * Math.PI * radius / Math.Abs(p.Number("rotationPeriod"));
+            double breaks = Math.Sqrt(Gm(b.Value) / radius);
+            Check.True(equator <= 0.5 * breaks, b.Key + " turns at " + (equator / breaks).ToString("G3") + " of break-up speed");
+        }
+    }
+
+    // the light of the other stars adds to a world's own (Kopernicus sums them), with all where a new game finds them
+    public static void EveryWorldsOwnStarOutshinesTheRest()
+    {
+        Dictionary<string, CfgNode> all = ConfigTests.Bodies();
+        Dictionary<string, double[]> at = new Dictionary<string, double[]>();
+        Dictionary<string, double> power = new Dictionary<string, double>();
+        foreach (KeyValuePair<string, CfgNode> s in all)
+        {
+            CfgNode scaled = s.Value.Node("ScaledVersion");
+            CfgNode light = scaled == null ? null : scaled.Node("Light");
+            if (light == null || light.Value("givesOffLight") == "false" || !s.Key.StartsWith("Ph") && !s.Key.StartsWith("PHA_")) continue;
+            power[s.Key] = light.Number("luminosity") * KerbinDistance * KerbinDistance;
+            at[s.Key] = AtStart(all, s.Key);
+        }
+        foreach (PlanetSpec p in Systems.Planets)
+        {
+            if (!power.ContainsKey(p.Host)) continue;
+            double apo = Number(all["PHA_" + p.Name], "Orbit", "semiMajorAxis") * (1 + Number(all["PHA_" + p.Name], "Orbit", "eccentricity"));
+            double own = power[p.Host] / (apo * apo), others = 0;
+            foreach (string s in power.Keys)
+            {
+                if (s == p.Host) continue;
+                double[] q = at[s], h = at[p.Host];
+                double x = q[0] - h[0], y = q[1] - h[1], z = q[2] - h[2];
+                others += power[s] / (x * x + y * y + z * z);
+            }
+            // brighter than all the rest put together, so a world's day comes from its own star
+            Check.True(own > others, p.Name + " gets " + own.ToString("F0") + " from " + p.Host + " and " + others.ToString("F0") + " from the rest");
+        }
+    }
+
+    // where a body of the nucleus is when a game starts, from Phoenix A (a companion star counts as where its partner is)
+    static double[] AtStart(Dictionary<string, CfgNode> all, string name)
+    {
+        if (name == "PhoenixA") return new double[3];
+        CfgNode b = all[name];
+        if (Host(b) != "PhoenixA") return AtStart(all, Host(b));
+        double e = Number(b, "Orbit", "eccentricity"), mean = Number(b, "Orbit", "meanAnomalyAtEpoch"), anomaly = e > 0.8 ? Math.PI : mean;
+        for (int i = 0; i < 60; i++) anomaly -= (anomaly - e * Math.Sin(anomaly) - mean) / (1 - e * Math.Cos(anomaly));
+        return StarTests.Point(b, 2 * Math.Atan2(Math.Sqrt(1 + e) * Math.Sin(anomaly / 2), Math.Sqrt(1 - e) * Math.Cos(anomaly / 2)));
     }
 
     public static void NoOtherStarCanLightOrDisturbAPlanetarySystem()
@@ -224,7 +342,7 @@ public static class PlanetTests
     {
         List<World> worlds = new List<World>();
         foreach (PlanetSpec p in Systems.Planets) if (p.Kind != "Giant") worlds.Add(Worlds.ByName(p.Name));
-        Check.True(worlds.Count == 48, "48 solid worlds (the comet is one), got " + worlds.Count);
+        Check.True(worlds.Count == 53, "53 solid worlds (the comet is one), got " + worlds.Count);
         double[][] means = new double[worlds.Count][];
         for (int i = 0; i < means.Length; i++) means[i] = MeanColour(worlds[i]);
         for (int i = 0; i < means.Length; i++)
@@ -261,7 +379,7 @@ public static class PlanetTests
     {
         List<PlanetSpec> giants = new List<PlanetSpec>();
         foreach (PlanetSpec p in Systems.Planets) if (p.Kind == "Giant") giants.Add(p);
-        Check.True(giants.Count == 10, "ten giants, got " + giants.Count);
+        Check.True(giants.Count == 11, "eleven giants, got " + giants.Count);
         List<double[]> means = new List<double[]>();
         foreach (PlanetSpec p in giants)
         {

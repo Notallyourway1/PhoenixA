@@ -46,6 +46,8 @@ namespace PhoenixSky
         public double Distance;    // along the jet, metres
         public double Fraction;    // Distance / length
         public double HalfWidth;   // metres
+        public double Spine;       // half-width of the bright line down its middle, metres
+        public double Folds;       // how many times over (powers of e) it is farther out than where the jet is launched
     }
 
     // Counts frames that failed one after another. A single bad frame is forgiven; a run of them means the drawing
@@ -70,6 +72,36 @@ namespace PhoenixSky
     public static class SkyMath
     {
         public const double MetresPerScaledUnit = 6000.0;
+
+        // Kopernicus reads a star's light as it is at home's distance from its star, and every star of this pack was given
+        // its light for stock Kerbin's orbit. How far a mod that makes the whole game larger has stretched this pack is read
+        // off three of its own orbits, as the configs have them (HomeLight).
+        public const double KerbinOrbit = 13599840256.0;
+        public static readonly string[] Yardsticks = { "PHA_Ignavar", "PHA_Cinerath", "PHA_Brisael" };
+        public static readonly double[] YardstickOrbits = { 1.7724e16, 2.8063e16, 1.36e10 };
+
+        // The middle of the stretches found (found: the orbit's size in this game, 0 for a world not there), so that one
+        // orbit changed by hand moves nothing. 0 when none is there.
+        public static double Stretched(double[] found, double[] made)
+        {
+            List<double> ratios = new List<double>();
+            for (int i = 0; i < found.Length && i < made.Length; i++)
+                if (found[i] > 0 && made[i] > 0 && !double.IsInfinity(found[i])) ratios.Add(found[i] / made[i]);
+            if (ratios.Count == 0) return 0;
+            ratios.Sort();
+            return ratios[(ratios.Count - 1) / 2];
+        }
+
+        // What a home switch, this pack's or another pack's, may be set to for home to stay on Kerbin.
+        public static readonly string[] SwitchOffWords = { "", "False", "None", "Off", "No", "0", "Kerbin" };
+
+        public static bool SwitchOff(string set)
+        {
+            string value = (set ?? "").Trim();
+            foreach (string off in SwitchOffWords)
+                if (value.Equals(off, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
 
         // True distance inside the sphere of influence; virtualDistance from three SOI outwards.
         public static double EffectiveDistance(double trueDistance, double soi, double virtualDistance)
@@ -133,12 +165,15 @@ namespace PhoenixSky
             return list;
         }
 
-        // The jet's half-width at distance d: the gas around it squeezes it into a parabola near the hole (the shape
-        // resolved in M87's jet), and from "collimation" on it is a plain cone. 0 leaves it a cone all the way.
+        // The jet's half-width at distance d. It leaves the hole as from a nozzle and opens; the gas around it holds it to a
+        // curve that widens ever more slowly (as resolved in M87's jet), and from "collimation" on it is a plain cone. 0
+        // leaves it a cone all the way. This is its shape in space, and it is drawn just so from near and far. It was once
+        // twice as fat by the hole and held to a width on the screen instead, so its edges slid along it with the zoom.
         public static double JetHalfWidth(double d, double baseDistance, double opening, double collimation)
         {
-            double spread = collimation > d ? Math.Sqrt(d * collimation) : d;
-            return baseDistance * 0.15 + opening * spread;
+            double spread = collimation > d ? collimation * Math.Pow(d / collimation, 0.65) : d;
+            double t = Math.Max(0, Math.Min(1, Math.Log(Math.Max(d, baseDistance) / baseDistance) / 2.6));      // open by 13 launch distances
+            return (baseDistance * 0.15 + opening * spread) * (0.12 + 0.88 * t * t * (3 - 2 * t));
         }
 
         // How much of a star's flare to keep at "distance": all of it up to "start", none from "end" on, falling smoothly
@@ -201,6 +236,9 @@ namespace PhoenixSky
             s.Offset = axis * d + side * (wobble * d * Math.Sin(Turns * f));
             s.Tangent = (axis + side * (wobble * (Math.Sin(Turns * f) + f * Turns * Math.Cos(Turns * f)))).Normalized;
             s.HalfWidth = JetHalfWidth(d, baseDistance, opening, collimation);
+            s.Folds = Math.Log(Math.Max(d, baseDistance) / baseDistance);
+            // the bright line stays thinner than the rest of it near the hole
+            s.Spine = s.HalfWidth * 1.05 * (collimation > d ? Math.Pow(d / collimation, 0.1) : 1);
             return s;
         }
 
@@ -215,6 +253,12 @@ namespace PhoenixSky
                 if (s.Length < 1e-6) s = Vec3d.Cross(t, new Vec3d(0, 0, 1));
             }
             return s.Normalized;
+        }
+
+        // Whether there is a sky to draw from this far off the black hole's middle: all the way in to its horizon.
+        public static bool SkyShows(double distance, double horizonRadius)
+        {
+            return distance > horizonRadius;
         }
 
         // The real (Singularity) black hole can only be drawn if all of it is inside the camera's far plane.
@@ -251,6 +295,12 @@ namespace PhoenixSky
             if (mode == "never") return false;
             if (mode == "always") return true;
             return needed && !otherDraws;
+        }
+
+        // How much slower a clock runs this many horizon radii from the middle of a black hole: 0.01 is one per cent.
+        public static double ClockSlowing(double radiiFromCentre)
+        {
+            return radiiFromCentre <= 1 ? 1 : 1 - Math.Sqrt(1 - 1 / radiiFromCentre);
         }
 
         public static double DayFade(double altitude, double atmosphereDepth, double sunElevationSine)
@@ -373,6 +423,13 @@ namespace PhoenixSky
         {
             if (!(drawnMetres > 0)) return 0;
             return proxyDistance * unitMetres / drawnMetres;
+        }
+
+        // Has single precision spoilt the way from one body to another? seen: as the game's small models stand, real: as the
+        // bodies do. Half a percent in the distance is one in the light.
+        public static bool Astray(Vec3d seen, Vec3d real)
+        {
+            return !((seen - real).Length <= 0.005 * real.Length);
         }
 
         // Magnetar flash, once per 3.76 s spin.

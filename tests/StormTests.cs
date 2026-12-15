@@ -116,7 +116,7 @@ public static class StormTests
                 looked++;
             }
         }
-        Check.True(looked == 33, "three storms on each of eleven giants, " + looked);
+        Check.True(looked == 36, "three storms on each of twelve giants, " + looked);
     }
 
     // a bolt starts thick at the top of its cell, thins and forks downwards, and stays clear of its neighbours

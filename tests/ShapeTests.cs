@@ -81,14 +81,38 @@ public static class ShapeTests
         Check.True(widest < 0.05, "filament ribbon spans " + (widest * 57.3).ToString("F1") + " degrees of sky from Kerbin");
     }
 
-    public static void JetGlowStaysNarrowOutsideTheDisk()
+    // A jet has one size in space and looks as wide as that makes it, but never like a sheet: the wider a part of it looks,
+    // the fainter it is, and what would cover a quarter of the view does not show.
+    public static void TheWiderAJetLooksTheFainterItIs()
     {
-        double widest = WidestRibbon(delegate(SkyShapes s, SkyLayers l, Vec3d hole)
-        {
-            s.Jets(l, hole, hole.Normalized, Axis, Side, 0, 1f);
-            return (RecordingMesh)l.JetGlow;
-        }, InsideNucleus);
-        Check.True(widest < 0.2, "jet glow spans " + (widest * 57.3).ToString("F1") + " degrees of sky");
+        double[] widths = { 0.3, 0.5, 0.7, 0.9 };                       // radians, edge to edge; the view is about one high
+        Func<SkyLayers, ISkyMesh>[] layers = { l => l.JetGlow, l => l.JetCore, l => l.HotSpots };
+        string[] names = { "glow", "spine", "knots" };
+        float[][] most = { new[] { 0.9f, 0.4f, 0.2f, 0.01f }, new[] { 0.01f, 0.01f, 0.01f, 0.01f }, new[] { 0.3f, 0.01f, 0.01f, 0.01f } };
+        SkyShapes shapes = new SkyShapes(new SkyLook());
+        int wide = 0;
+        foreach (double radius in new[] { 2 * Rs, 10 * Rs, 1.5e15, 5e15, 3e16, 1e17, 3e17 })
+            foreach (Vec3d d in Directions(400))
+            {
+                RecordingMesh[] meshes;
+                SkyLayers drawn = Layers(out meshes);
+                shapes.Jets(drawn, d * -radius, d * -1, Axis, Side, 40, 1f);
+                for (int k = 0; k < layers.Length; k++)
+                {
+                    RecordingMesh m = (RecordingMesh)layers[k](drawn);
+                    int step = k == 2 ? 4 : 2;                          // knots are squares, the others ribbons
+                    for (int i = 0; i + 1 < m.Positions.Count; i += step)
+                    {
+                        if (m.Colours[i].a < 0.01f) continue;
+                        double looks = RecordingMesh.Angle(m.Positions[i], m.Positions[i + 1]);
+                        if (looks > widths[0]) wide++;
+                        for (int w = 0; w < widths.Length; w++)
+                            if (looks > widths[w] && m.Colours[i].a > most[k][w])
+                                Check.True(false, "the " + names[k] + " " + (looks * 57.3).ToString("F1") + " degrees wide has a strength of " + m.Colours[i].a + ", from " + radius / Rs + " radii");
+                    }
+                }
+            }
+        Check.True(wide > 1000, "some of it was close enough to look wide: " + wide);
     }
 
     // The awkward spots: straight along the jets, along the disk's axes, right at the closest the sky is drawn,
@@ -101,7 +125,7 @@ public static class ShapeTests
             Axis, Axis * -1, Side, Side * -1, Sight, Sight * -1,
             (Axis + Side).Normalized, (Axis * -1 + Sight).Normalized, new Vec3d(0, 1, 0), new Vec3d(1, 0, 0)
         };
-        double[] radii = { 4 * Rs, 1e14, 3e14, 1.5e15, 3e17, 9e17, 3e18 };
+        double[] radii = { 1.01 * Rs, 2 * Rs, 2.6 * Rs, 3 * Rs, 4 * Rs, 3e14, 1.5e15, 3e17, 9e17, 3e18 };
         foreach (double radius in radii)
             foreach (Vec3d d in directions)
             {
@@ -112,10 +136,10 @@ public static class ShapeTests
                 float outside = (float)Math.Max(0, Math.Min(1, (radius - soi) / (2 * soi)));
                 RecordingMesh[] meshes;
                 SkyLayers l = Layers(out meshes);
-                if (outside > 0f) shapes.Galaxy(l, hole, Axis, Side, outside);
+                if (outside > 0f) shapes.Galaxy(l, hole, outside);
                 shapes.Filaments(l, hole, Axis, Side, Sight, 1f);
                 shapes.Jets(l, hole, toward, Axis, Side, 12.5, 1f);
-                if (outside > 0f) shapes.Core(l, hole, Axis, drawn, outside);
+                if (outside > 0f) shapes.Core(l, hole, drawn, outside);
                 if (outside < 1f) shapes.StandIn(l, hole, toward, Axis, Side, 12.5, 1f);
                 string where = "camera " + radius.ToString("G3") + " m towards " + d.x.ToString("F2") + "," + d.y.ToString("F2") + "," + d.z.ToString("F2");
                 foreach (RecordingMesh m in meshes)
@@ -239,10 +263,10 @@ public static class ShapeTests
                 float outside = (float)Math.Max(0, Math.Min(1, (radius - soi) / (2 * soi)));
                 RecordingMesh[] meshes;
                 SkyLayers l = Layers(out meshes);
-                if (outside > 0f) shapes.Galaxy(l, hole, Axis, Side, outside);
+                if (outside > 0f) shapes.Galaxy(l, hole, outside);
                 shapes.Filaments(l, hole, Axis, Side, Sight, 1f);
                 shapes.Jets(l, hole, toward, Axis, Side, 7.0, 1f);
-                if (outside > 0f) shapes.Core(l, hole, Axis, drawn, outside);
+                if (outside > 0f) shapes.Core(l, hole, drawn, outside);
                 if (outside < 1f) shapes.StandIn(l, hole, toward, Axis, Side, 7.0, 1f);
                 for (int k = 0; k < meshes.Length; k++)
                 {
@@ -278,6 +302,39 @@ public static class ShapeTests
         }
         Check.True(core.Quads.Count > 300, "there is a jet, " + core.Quads.Count + " quads");
         Check.True(blank < core.Quads.Count / 25, blank + " of " + core.Quads.Count + " quads show nothing");
+    }
+
+    // A thread is a small share of the jet's width. Far off that is under a pixel, and a strand held a pixel wide but
+    // at full strength reads as a wire drawn on the jet (seen in a tracking-station screenshot): it is drawn wide
+    // enough to be soft, and that much fainter.
+    public static void ThreadsTooFineToReadAsGasFadeInsteadOfShowingAsWires()
+    {
+        double narrowest, farNarrowest;
+        double close = BrightestThreadByTheHole(2.2e17, out narrowest), far = BrightestThreadByTheHole(8.8e17, out farNarrowest);
+        Check.True(close > 0, "there are threads by the hole to look at");
+        Check.True(Math.Min(narrowest, farNarrowest) >= 0.0028, "no thread is drawn as thin as a wire: " + narrowest);
+        Check.True(far < close / 3, "four times as far off, one too fine to make out is that much fainter: " + far + " / " + close);
+    }
+
+    // the brightest thread within 3e16 m of the hole, seen from that far off, and the thinnest drawn anywhere
+    static double BrightestThreadByTheHole(double distance, out double narrowest)
+    {
+        Vec3d hole = Sight * distance;
+        RecordingMesh[] meshes;
+        SkyLayers l = Layers(out meshes);
+        new SkyShapes(new SkyLook()).Jets(l, hole, hole.Normalized, Axis, Side, 5.0, 1f);
+        RecordingMesh core = (RecordingMesh)l.JetCore;
+        double brightest = 0;
+        narrowest = double.MaxValue;
+        foreach (int[] q in core.Quads)
+        {
+            if (core.Vs[q[2]] != 0.63f) continue;       // the threads all take this row of the jet's picture
+            float alpha = core.Colours[q[2]].a;
+            if (alpha < 1f / 255) continue;
+            narrowest = Math.Min(narrowest, RecordingMesh.Angle(core.Positions[q[2]], core.Positions[q[3]]) / 2);
+            if (((core.Positions[q[2]] + core.Positions[q[3]]) * 0.5 - hole).Length < 3e16) brightest = Math.Max(brightest, alpha);
+        }
+        return brightest;
     }
 
     // Seen almost along its length a ribbon has no proper width direction: its pieces pile up into a hard-edged box
@@ -409,13 +466,4 @@ public static class ShapeTests
         foreach (Vec3d p in meshes[9].Positions) Check.True((p - hole).Length < 600 * Radius, "and stays small");
     }
 
-    public static void JetCoreStaysAThinLine()
-    {
-        double widest = WidestRibbon(delegate(SkyShapes s, SkyLayers l, Vec3d hole)
-        {
-            s.Jets(l, hole, hole.Normalized, Axis, Side, 0, 1f);
-            return (RecordingMesh)l.JetCore;
-        }, InsideNucleus);
-        Check.True(widest < 0.06, "jet core spans " + (widest * 57.3).ToString("F1") + " degrees of sky");
-    }
 }

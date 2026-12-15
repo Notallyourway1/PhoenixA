@@ -88,6 +88,12 @@ namespace PhoenixTex
             g.Add(G("Wenlo", "ice", S(Shape.Chimneys, 11, 1.0, 0.5, 1.4), S(Shape.Splinters, 1.0, 1, 0.5, 1.2), "0.8,1.2,1.15"));
             g.Add(G("Ghorran", "crust", S(Shape.Yardangs, 8, 0.7, 1.9, 0.7), S(Shape.Cobbles, 1.1, 0.9, 1.2, 0.7)));
             g.Add(G("Nokta", "crust", S(Shape.Rosette, 10, 2.2, 0.55, 1.6), S(Shape.Nodules, 0.7, 1.0, 1.7, 1.4), "0.9,0.7,1.2"));
+            // by the black hole: metal crystals on the stripped core, spikes left by ice boiling off, and the rest
+            g.Add(G("Vardusk", "columns", S(Shape.Crystals, 13, 1.1, 1.6, 0.9), S(Shape.Shards, 1.0, 1.2, 0.6, 1.2), "1.25,1.05,0.85"));
+            g.Add(G("Thessryn", "ice", S(Shape.Penitentes, 12, 1.3, 0.6, 1.4), S(Shape.Chips, 0.8, 1.4, 1.2, 0.8)));
+            g.Add(G("Kovarre", "rock", S(Shape.Cones, 10, 0.7, 1.5, 0.8), S(Shape.Nodules, 0.9, 1.3, 0.9, 0.8), "1.15,1.2,0.75"));
+            g.Add(G("Penumel", "shale", S(Shape.Arch, 14, 1.2, 1.2, 0.7), S(Shape.Pebbles, 0.9, 0.8, 0.9, 1.1), "1.2,0.95,1.2"));
+            g.Add(Live("Aubrin", S(Shape.Bulbs, 13, 1.3, 0.8, 1.2), S(Shape.Sprouts, 0.8, 1.0, 1.3, 1.0), C3(150, 42, 146), C3(66, 34, 44)));
             return g.ToArray();
         }
 

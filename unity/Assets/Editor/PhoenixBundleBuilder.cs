@@ -307,7 +307,7 @@ public static class PhoenixBundleBuilder
         velocity.enabled = true;
         velocity.space = ParticleSystemSimulationSpace.Local;
         velocity.x = 0f; velocity.y = 0f; velocity.z = 0f;
-        velocity.orbitalZ = 0.12f;           // the circle lies in the system's XY plane before the -90 degree turn
+        velocity.orbitalZ = -0.12f;          // the circle lies in the system's XY plane before the -90 degree turn
 
         ParticleSystem.ColorOverLifetimeModule color = ps.colorOverLifetime;
         color.enabled = true;
@@ -419,6 +419,16 @@ public static class PhoenixBundleBuilder
                   + onTheJet + " on the jet, tip width " + (tipCount > 0 ? tipSize / tipCount : 0f));
     }
 
+    // where each particle is, in the prefab's own frame
+    static Dictionary<uint, Vector3> Places(ParticleSystem ps)
+    {
+        ParticleSystem.Particle[] all = new ParticleSystem.Particle[ps.main.maxParticles];
+        int n = ps.GetParticles(all);
+        Dictionary<uint, Vector3> places = new Dictionary<uint, Vector3>();
+        for (int i = 0; i < n; i++) places[all[i].randomSeed] = ps.transform.TransformPoint(all[i].position);
+        return places;
+    }
+
     static void VerifyDust(GameObject root, List<string> problems)
     {
         Snapshot s = Simulate(root, "Dust", 70f);
@@ -434,6 +444,20 @@ public static class PhoenixBundleBuilder
         if (flattest > 4f * DustThickness + 1f) problems.Add("Dust: " + flattest + " units off the disk plane: it should be thin");
         if (nearest < DustInner - 1f || farthest > DustOuter + 1f)
             problems.Add("Dust: particles between " + nearest + " and " + farthest + " units out, expected " + DustInner + " to " + DustOuter);
+
+        // the sparks circle the way the disk turns and the worlds go: backwards about +Y (tests/FlowTests.cs checks those two)
+        ParticleSystem ps = root.transform.Find("Dust").GetComponent<ParticleSystem>();
+        Dictionary<uint, Vector3> before = Places(ps);
+        ps.Simulate(0.2f, true, false);
+        int with = 0, against = 0;
+        foreach (KeyValuePair<uint, Vector3> now in Places(ps))
+        {
+            Vector3 was;
+            if (!before.TryGetValue(now.Key, out was)) continue;
+            if (Vector3.Cross(was, now.Value).y < 0f) with++;
+            else against++;
+        }
+        if (with < 500 || against > 0) problems.Add("Dust: " + against + " sparks circle against the disk, " + with + " with it");
         Debug.Log("[PhoenixBundleBuilder] Dust: " + s.Position.Count + " particles, radius " + nearest + " to " + farthest + ", at most " + flattest + " off the plane");
     }
 }

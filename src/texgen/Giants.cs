@@ -295,6 +295,17 @@ namespace PhoenixTex
                     c = Mix(c, white, Math.Exp(-(rho - 0.13) * (rho - 0.13) / 0.0014) * 0.8);
                     return Mix(c, Shade(dark, 0.5), Step(0.11, 0.06, rho));
                 }
+                case "ember rifts":         // the deck torn open along its belts, the heat below showing through
+                {
+                    double px = x, py = y, pz = z;
+                    Warp(ref px, ref py, ref pz, 3.0, 0.12, look.Seed + 40);
+                    double tear = Math.Abs(Noise.Gradient(px * 3.2, py * 11, pz * 3.2, look.Seed + 41) + 0.25 * curl);
+                    double here = Step(0.95, 0.55, Math.Abs(lat)) * Clamp(0.45 + 2.0 * Noise.Fbm(x * 2, y * 4, z * 2, 3, look.Seed + 42));
+                    double rift = (1 - Step(0.035, 0.11, tear)) * here;
+                    double shore = Clamp((1 - Step(0.10, 0.24, tear)) * here - rift);
+                    c = Mix(c, Shade(dark, 0.6), shore * 0.75);
+                    return Mix(c, Mix(Pal(look.Palette, 6), Pal(look.Palette, 5), Step(0.06, 0.0, tear)), rift * 0.95);
+                }
                 case "two faces":           // the north dim and cold in colour, the south bright, a wavy front between
                 {
                     double front = lat - 0.06 - 0.07 * Math.Sin(5 * turn) - 0.22 * curl - 0.10 * qx;

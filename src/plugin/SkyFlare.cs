@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 // What a dazzling star or black hole does inside the camera's lens: glare, a starburst, a horizontal streak,
 // images of the aperture strung through the middle of the picture, a rainbow ring. Engine-free, like SkyShapes.
@@ -14,10 +15,14 @@ namespace PhoenixSky
     public class FlareLayers
     {
         public ISkyMesh Glow, Needle, Hex, Disc, Ring;
+        public ISkyMesh Burst;       // the many fine rays round a dazzling point; may be left out
     }
 
     public static class SkyFlare
     {
+        // less than this of a light that fades cannot be seen: it may be left out at once
+        const double Seen = 0.002;
+
         static double Clamp01(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
         // How strongly a body of "luminosity" (Suns) and "radius" flares from "distance": by how bright it looks,
@@ -30,6 +35,25 @@ namespace PhoenixSky
             // a star that fills the view is a surface, not a point
             double angle = Math.Asin(Math.Min(1.0, radius / distance));
             return s * (1 - 0.8 * SkyShapes.Smooth(0.06, 0.35, angle));
+        }
+
+        // The brightest few once what stands in the way is counted. "open" is what each would give with nothing in the
+        // way, brightest first; "shows" looks past every body, which costs, so it is only asked while one could still
+        // make the cut. Fills "which" and "strengths" (as long as the most wanted), brightest first; returns how many.
+        public static int Brightest(IList<double> open, Func<int, double> shows, double least, int[] which, double[] strengths)
+        {
+            int kept = 0, most = which.Length;
+            for (int i = 0; i < open.Count; i++)
+            {
+                if (kept == most && open[i] <= strengths[most - 1]) break;
+                double strength = open[i] * shows(i);
+                if (!(strength > least) || (kept == most && strength <= strengths[most - 1])) continue;
+                int at = kept < most ? kept++ : most - 1;
+                for (; at > 0 && strengths[at - 1] < strength; at--) { strengths[at] = strengths[at - 1]; which[at] = which[at - 1]; }
+                strengths[at] = strength;
+                which[at] = i;
+            }
+            return kept;
         }
 
         // How much of a source of angular radius "source" shows past a nearer disk of angular radius "blocker"
@@ -65,12 +89,23 @@ namespace PhoenixSky
             Rgba white = new Rgba(1f, 1f, 1f, 1f), tint = colour;
             tint.a = 1f;
 
+            // The glare is what tells a sun from any other bright dot, and from a world of its own this is how its star
+            // is seen: a wide soft haze, a glow, a blazing heart, and many fine rays turning slowly against each other.
             if (s.Glow > 0)
             {
+                double haze = (0.20 + 0.55 * k) * s.Glow;
+                f.Spot(layers.Glow, px, py, haze, haze, 0, With(tint, 0.17 * k * point));
                 double wide = (0.08 + 0.2 * k) * s.Glow;
-                f.Spot(layers.Glow, px, py, wide, wide, 0, With(tint, 0.5 * k * shimmer * (1 - 0.8 * resolved)));
-                double hot = (0.025 + 0.04 * k) * s.Glow;
+                f.Spot(layers.Glow, px, py, wide, wide, 0, With(tint, 0.62 * k * shimmer * (1 - 0.8 * resolved)));
+                double hot = (0.030 + 0.055 * k) * s.Glow;
                 f.Spot(layers.Glow, px, py, hot, hot, 0, With(Rgba.Lerp(tint, white, 0.75f), k * (1 - resolved)));
+                if (layers.Burst != null && point > Seen)
+                {
+                    double reach = (0.09 + 0.27 * k) * s.Glow * (0.96 + 0.08 * shimmer);
+                    f.Spot(layers.Burst, px, py, reach, reach, s.SpikeAngle + seconds * 0.011, With(Rgba.Lerp(tint, white, 0.4f), 0.75 * k * point));
+                    f.Spot(layers.Burst, px, py, reach * 0.7, reach * 0.7, -s.SpikeAngle - seconds * 0.017,
+                           With(Rgba.Lerp(tint, white, 0.6f), 0.55 * k * shimmer * point));
+                }
             }
 
             // the anamorphic streak, with a short hot middle
@@ -81,7 +116,7 @@ namespace PhoenixSky
             f.Spot(layers.Needle, px, py, length * 0.45, 0.006, 0, With(Rgba.Lerp(streak, white, 0.6f), 0.55 * k * shimmer * through));
 
             // the starburst: each needle makes two opposite rays
-            int needles = point > 0.02 ? s.Spikes / 2 : 0;
+            int needles = point > Seen ? s.Spikes / 2 : 0;
             for (int i = 0; i < needles; i++)
             {
                 double angle = s.SpikeAngle + Math.PI * i / needles + 0.02 * Math.Sin(seconds * 0.23 + i * 1.7);
@@ -105,7 +140,7 @@ namespace PhoenixSky
                        hex ? s.SpikeAngle : 0, With(Rgba.Lerp(tint, other, 0.6f), light));
             }
 
-            if (s.Ring > 0 && point > 0.02)
+            if (s.Ring > 0 && point > Seen)
             {
                 double ring = 0.33 + 0.08 * SkyNoise.Hash(seed, 400);
                 double light = 0.09 * k * s.Ring * shimmer * point;

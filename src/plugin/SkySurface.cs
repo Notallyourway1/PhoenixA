@@ -27,18 +27,22 @@ namespace PhoenixSky
         {
             float white = (float)(s.Heat * Math.Max(0, mu));
             Rgba c = Rgba.Lerp(colour, new Rgba(1f, 1f, 1f, 1f), white);
-            c.r = (float)Darkening(mu, s.LimbDarkening * 0.75) * c.r;
-            c.g = (float)Darkening(mu, s.LimbDarkening) * c.g;
-            c.b = (float)Darkening(mu, Math.Min(1, s.LimbDarkening * 1.25)) * c.b;
+            c.r = (float)Math.Min(1, Darkening(mu, s.LimbDarkening * 0.75) * s.TintR * c.r);
+            c.g = (float)Math.Min(1, Darkening(mu, s.LimbDarkening) * s.TintG * c.g);
+            c.b = (float)Math.Min(1, Darkening(mu, Math.Min(1, s.LimbDarkening * 1.25)) * s.TintB * c.b);
             c.a = strength;
             return c;
         }
 
-        // two directions square to the pole, to measure longitude from
+        // Two directions square to the pole, to measure longitude from. They are taken from the upright axis, the one
+        // KSP turns its world about, so they turn with the pole when the world does. Nothing but a pole that is upright
+        // itself needs another: a second one to change over to, for poles that lean over, makes all that is laid out on
+        // a turning direction leap round at the change.
         public static void Frame(Vec3d pole, out Vec3d east, out Vec3d front)
         {
-            Vec3d other = Math.Abs(pole.x) < 0.9 ? new Vec3d(1, 0, 0) : new Vec3d(0, 0, 1);
-            front = Vec3d.Cross(pole, other).Normalized;
+            front = Vec3d.Cross(pole, new Vec3d(0, 1, 0));
+            if (!(front.Length > 1e-7)) front = Vec3d.Cross(pole, new Vec3d(1, 0, 0));
+            front = front.Normalized;
             east = Vec3d.Cross(front, pole).Normalized;
         }
 
@@ -77,13 +81,25 @@ namespace PhoenixSky
             if (!(strength > 0) || !(radius > 0) || s.Surface == None) return;
             double turned = 2 * Math.PI * (seconds * s.SurfaceTurn % 1.0);
             // a hair outside the game's own ball, so as to cover it
-            Sheet(face, centre, pole, radius * 1.002, turned, false, delegate(double mu) { return Shade(colour, s, mu, strength); });
+            Func<double, double, double> swell = null;
+            if (s.Lumpy > 0) swell = delegate(double latitude, double longitude) { return 1 + s.Lumpy * Lump(s.Seed, latitude, longitude, seconds); };
+            Sheet(face, centre, pole, radius * 1.002, turned, false, delegate(double mu) { return Shade(colour, s, mu, strength); }, swell);
+        }
+
+        // How far a restless giant's surface stands out at a place on it, 0..1. Only ever outwards: inwards, the
+        // game's plain ball would show round the edge. latitude, longitude are the surface's own, so it turns with it.
+        public static double Lump(int seed, double latitude, double longitude, double seconds)
+        {
+            double c = Math.Cos(latitude), x = c * Math.Cos(longitude), y = Math.Sin(latitude), z = c * Math.Sin(longitude);
+            double t = seconds * 0.02 + seed % 31;
+            double n = (SkyNoise.Value(x * 2.3 + t, y * 2.3 + 5.1) + SkyNoise.Value(y * 2.3 + 9.4, z * 2.3 - t) + SkyNoise.Value(z * 2.3 - t + 2.2, x * 2.3)) / 3;
+            return Math.Max(0, Math.Min(1, (n - 0.3) * 2.2));
         }
 
         // One skin over the near side of the ball, "size" from its middle, its picture turned by "turned" radians and
         // mirrored or not. "shade" gives the colour where the line of sight meets it at mu.
         public static void Sheet(ISkyMesh face, Vec3d centre, Vec3d pole, double size, double turned, bool mirrored,
-                                 Func<double, Rgba> shade)
+                                 Func<double, Rgba> shade, Func<double, double, double> swell = null)
         {
             Vec3d toEye = (centre * -1).Normalized, east, front;
             Frame(pole, out east, out front);
@@ -100,7 +116,20 @@ namespace PhoenixSky
                     Vec3d d = Direction(pole, east, front, latitude, longitude);
                     hereSeen[j] = Vec3d.Dot(d, toEye) > horizon;
                     Vec3d on = OnFace(d, toEye, size, distance, out mu);
-                    here[j] = face.Add(centre + on * size, u, (float)j / Rows, shade(mu));
+                    double reach = size;
+                    if (swell != null)
+                    {
+                        double high = latitude, round = 2 * Math.PI * (i % Columns) / Columns;
+                        if (!hereSeen[j])
+                        {
+                            // brought to the edge, it stands as high as the edge does there, or the outline would shift
+                            // whenever another piece of the face comes round
+                            high = Math.Asin(Math.Max(-1, Math.Min(1, Vec3d.Dot(on, pole))));
+                            round = Math.Atan2(Vec3d.Dot(on, east), Vec3d.Dot(on, front)) - turned;
+                        }
+                        reach = size * swell(high, round);
+                    }
+                    here[j] = face.Add(centre + on * reach, u, (float)j / Rows, shade(mu));
                 }
                 if (i > 0)
                     for (int j = 0; j < Rows; j++)

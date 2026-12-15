@@ -42,6 +42,10 @@ namespace PhoenixSky
             renderer.enabled = false;
         }
 
+        // for a layer whose picture is only read once it is wanted
+        public bool HasPicture { get { return renderer.sharedMaterial.mainTexture != null; } }
+        public void Paint(Texture2D picture) { renderer.sharedMaterial.mainTexture = picture; }
+
         public void Begin(double proxyRadius)
         {
             radius = proxyRadius;

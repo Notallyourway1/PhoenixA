@@ -25,7 +25,8 @@ namespace PhoenixTex
             { "PHA_Y2", new double[] { 1.00, 0.90, 0.70 } }, { "PHA_K1", new double[] { 1.00, 0.77, 0.50 } },
             { "PHA_K2", new double[] { 1.00, 0.77, 0.50 } }, { "PHA_K3", new double[] { 1.00, 0.72, 0.40 } },
             { "PHA_M2", new double[] { 1.00, 0.60, 0.34 } }, { "PHA_M3", new double[] { 1.00, 0.60, 0.34 } },
-            { "PHA_M4", new double[] { 1.00, 0.60, 0.34 } }, { "PHA_C1", new double[] { 1.00, 0.38, 0.17 } }
+            { "PHA_M4", new double[] { 1.00, 0.60, 0.34 } }, { "PHA_C1", new double[] { 1.00, 0.38, 0.17 } },
+            { "PhoenixA", new double[] { 1.00, 0.87, 0.70 } }          // the accretion disk, for the worlds of Hole.cs
         };
 
         public static IEnumerable<PlanetSpec> OuterWorlds()
@@ -352,7 +353,8 @@ namespace PhoenixTex
                 bool giant = p.Kind == "Giant";
                 bool restless = p.Air == "Breathable" || (p.Air == "Thin" && p.Host == "PHA_M3");
                 if (!giant && !restless) continue;
-                bool dwarf = p.Host.StartsWith("PHA_M");       // under a flaring red dwarf the sky is often alight
+                // under a flaring red dwarf, or close to the black hole, the sky is often alight
+                bool dwarf = p.Host.StartsWith("PHA_M") || Systems.IsByTheHole(p);
                 yield return new Light
                 {
                     Body = "PHA_" + p.Name, Low = giant ? Rose : Green, Mid = giant ? Violet : dwarf ? Rose : Teal, High = giant ? Blue : Violet,
@@ -384,13 +386,14 @@ namespace PhoenixTex
             return t.ToString();
         }
 
-        // ---- the gates: six loops out of Ignavar's sky, three systems each ----
+        // ---- the gates: loops out of Ignavar's sky, six to three systems each and one to the worlds by the black hole ----
         // new loops go at the end: the gates are numbered in this order, and saves remember the numbers
         class Loop
         {
             public string Name, Colour, About;
             public string[] Stars;
             public double[] Orbit;          // of each system's gate round its star, in the star's "au"
+            public double[] Metres;         // instead of Orbit, for gates round worlds: metres
             public double Home;             // of the loop's gate round Ignavar, metres
         }
 
@@ -407,8 +410,17 @@ namespace PhoenixTex
             new Loop { Name = "Jade", Colour = "0.40,0.95,0.55,1", About = "the old giant stars R1, R2 and R3",
                        Stars = new[] { "PHA_R1", "PHA_R2", "PHA_R3" }, Orbit = new[] { 0.85, 1.0, 1.0 }, Home = 4.0e8 },
             new Loop { Name = "Violet", Colour = "0.75,0.50,1.00,1", About = "the S-star S5, the white dwarf W1 and the magnetar P1",
-                       Stars = new[] { "PHA_S5", "PHA_W1", "PHA_P1" }, Orbit = new[] { 0.6, 1.47, 0.42 }, Home = 4.4e8 }
+                       Stars = new[] { "PHA_S5", "PHA_W1", "PHA_P1" }, Orbit = new[] { 0.6, 1.47, 0.42 }, Home = 4.4e8 },
+            new Loop { Name = "Silver", Colour = "0.86,0.90,1.00,1", About = "the worlds closest to the black hole: Vardusk, Thessryn, Ossuvar and Aubrin",
+                       Stars = new[] { "PHA_Vardusk", "PHA_Thessryn", "PHA_Ossuvar", "PHA_Aubrin" }, Metres = new[] { 4.0e6, 3.0e6, 3.0e7, 6.0e6 },
+                       Home = 4.8e8 }
         };
+
+        // what a road's stop is called: a star by its number, a world by its name
+        static string Called(string shortName)
+        {
+            return Systems.StarMasses.ContainsKey("PHA_" + shortName) ? "PXA-" + shortName : shortName;
+        }
 
         public class Gate
         {
@@ -431,7 +443,7 @@ namespace PhoenixTex
                     string next = chain[(i + 1) % chain.Count];
                     Gate g = new Gate { Body = chain[i], Partner = next, Colour = loop.Colour, Index = index++ };
                     string to = next == home ? "Ignavar" : next.Substring("PHA_Gate".Length);
-                    string leads = next == home ? "back to Ignavar" : "on to PXA-" + to;
+                    string leads = next == home ? "back to Ignavar" : "on to " + Called(to);
                     if (i == 0)
                     {
                         g.Host = "PHA_Ignavar";
@@ -443,9 +455,9 @@ namespace PhoenixTex
                     {
                         string star = loop.Stars[i - 1];
                         g.Host = star;
-                        g.Orbit = Math.Round(loop.Orbit[i - 1] * Systems.Au(star));
+                        g.Orbit = loop.Metres != null ? loop.Metres[i - 1] : Math.Round(loop.Orbit[i - 1] * Systems.Au(star));
                         g.Shown = star.Substring(4) + " Gate (to " + to + ")";
-                        g.Text = "The " + loop.Name + " road's gate at PXA-" + star.Substring(4) + ". Fly through to go " + leads + ".";
+                        g.Text = "The " + loop.Name + " road's gate at " + Called(star.Substring(4)) + ". Fly through to go " + leads + ".";
                     }
                     all.Add(g);
                 }
@@ -457,7 +469,8 @@ namespace PhoenixTex
         {
             StringBuilder t = new StringBuilder(Generated);
             t.Append("// Wormhole gates to the outer systems (the jump is KopernicusExpansion's: pass closest approach inside 32 km).\n");
-            t.Append("//   Six one-way loops, each Ignavar -> three systems -> Ignavar: Azure, Gold, Amber, Crimson, Jade and Violet.\n");
+            t.Append("//   Seven one-way loops out of Ignavar and back. Azure, Gold, Amber, Crimson, Jade and Violet visit three stars\n");
+            t.Append("//   each; Silver visits the four worlds by the black hole.\n");
             t.Append("@Kopernicus:FOR[PhoenixA]:NEEDS[" + Needs + "]\n{\n");
             foreach (Gate g in Gates())
                 t.Append("\tBody\n\t{\n\t\tname = " + g.Body + "\n\t\tidentifier = PhoenixA/" + g.Body + "\n\t\tcacheFile = PhoenixA/Cache/" + g.Body + ".bin\n"
@@ -487,7 +500,22 @@ namespace PhoenixTex
                        + "\t\tuseAccretionDisk = False\n\t\twormholeTarget = " + g.Partner + "\n\t\tscaleEnclosingMesh = 0.3\n\t}\n");
             t.Append("}\n\n// the colour the sky plugin dresses each mouth in\n");
             foreach (Gate g in Gates())
-                t.Append("PHOENIX_GATE\n{\n\tbody = " + g.Body + "\n\tcolour = " + g.Colour.Substring(0, g.Colour.LastIndexOf(',')) + "\n}\n");
+                t.Append("PHOENIX_GATE\n{\n\tbody = " + g.Body + "\n\tpartner = " + g.Partner + "\n\tcolour = "
+                       + g.Colour.Substring(0, g.Colour.LastIndexOf(',')) + "\n}\n");
+            return t.ToString();
+        }
+
+        // ---- what can be mined by the black hole (antimatter is left to the mods that already scoop it up) ----
+        public static string Resources()
+        {
+            StringBuilder t = new StringBuilder(Generated);
+            t.Append("// Ore on the worlds by the black hole (stock mining), richest on the stripped core.\n");
+            string[][] ore = { new[] { "Vardusk", "14", "26" }, new[] { "Kovarre", "9", "18" }, new[] { "Penumel", "5", "11" },
+                               new[] { "Thessryn", "4", "9" }, new[] { "Aubrin", "2", "7" } };
+            foreach (string[] o in ore)
+                t.Append("PLANETARY_RESOURCE:NEEDS[" + Needs + "]\n{\n\tResourceName = Ore\n\tResourceType = 0\n\tPlanetName = PHA_" + o[0] + "\n"
+                       + "\tDistribution\n\t{\n\t\tPresenceChance = 100\n\t\tMinAbundance = " + o[1] + "\n\t\tMaxAbundance = " + o[2] + "\n"
+                       + "\t\tVariance = 30\n\t\tDispersal = 3\n\t}\n}\n");
             return t.ToString();
         }
 
@@ -497,7 +525,7 @@ namespace PhoenixTex
             return new Dictionary<string, string>
             {
                 { "Clouds_Outer.cfg", Clouds() }, { "Scatterer_Outer.cfg", Scatterer() }, { "Firefly.cfg", Firefly() },
-                { "Aurora.cfg", Aurora() }, { "Gates_Outer.cfg", GateConfig() }
+                { "Aurora.cfg", Aurora() }, { "Gates_Outer.cfg", GateConfig() }, { "Resources.cfg", Resources() }
             };
         }
     }

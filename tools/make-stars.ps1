@@ -71,6 +71,10 @@ $stars = @(
 )
 # the sky glint of the objects that give no light of their own (X-ray brightness stand-in)
 $glintOnly = @{ P1 = 200; X1 = 20 }
+# At their true strength the giants would burn anything that came near. A star with worlds keeps it all (they need the
+# light); one without gives at most this many Suns' worth of heat, so it can be flown up to. X1b is held to one: it sits
+# right beside the small black hole, which could not be visited otherwise. They all still look as bright as before.
+$heatCap = @{ S1 = 10; S2 = 10; S3 = 10; S4 = 10; D1 = 10; D2 = 10; D3 = 10; D4 = 10; E1 = 10; E1b = 10; V1 = 10; M1 = 10; G1 = 10; X1b = 1 }
 # close pairs, set on the smaller star: whose wind its own runs into, or whom its gas pours onto
 $pairs = @{ E1b = "`tshockWith = PHA_E1`n"; X1b = "`tfeeds = PHA_X1`n" }
 
@@ -91,10 +95,18 @@ foreach ($s in $stars) {
     $c = $looks[$col]
     if ($parent -eq 'PhoenixA') { $sma = $sma * $Rs }
     $au = 1.36e10 * [Math]::Sqrt([Math]::Max([double]$lum, 0.01))
+    # Kopernicus reads "luminosity" as the light the star gives at Kerbin's distance from Kerbol (13599840256 m),
+    # whatever sunAU says. So this number carries the star's brightness: 1360 there means 1360 at $au, unless capped.
+    $heat = if ($heatCap.ContainsKey($name)) { [Math]::Min([double]$lum, [double]$heatCap[$name]) } else { [double]$lum }
+    $flux = if ($lum -gt 0) { 1360 * [Math]::Pow(1.36e10 * [Math]::Sqrt([Math]::Max($heat, 0.01)) / 13599840256.0, 2) } else { 0 }
     $curves = Curve $au 1.0
     $iva = Curve $au 0.9
     $light = $c[3]
     $alt = [Math]::Max([double]$radius, 20000)
+    # 25 hours a turn, unless that would fling the star apart: a giant takes long enough that its equator moves at no
+    # more than 0.3 of the speed that would tear it off
+    $breakUp = [Math]::Sqrt($mass * $SunMu / [double]$radius)
+    $spin = [Math]::Max(90000, [Math]::Ceiling(2 * [Math]::PI * [double]$radius / (0.3 * $breakUp)))
     # the kind of animated corona and lens flare the plugin gives it (src\plugin\SkyCorona.cs, GlowStyles)
     $corona = @{ O = 'hot'; B = 'blue'; WR = 'wolf'; LBV = 'variable'; K = 'orange'; M = 'red'; DST = 'dust'; NS = 'magnetar'; WD = 'dwarf'; BH = 'hole'
                  A = 'white'; F = 'white'; G = 'yellow'; KD = 'orange'; MD = 'ember'; C = 'carbon' }[$col]
@@ -119,7 +131,7 @@ foreach ($s in $stars) {
 			radius = $(N $radius)
 			gravParameter = $(N ($mass * $SunMu))
 			sphereOfInfluence = $(N $soi)
-			rotationPeriod = 90000
+			rotationPeriod = $(N $spin)
 			maxZoom = $(N ([Math]::Max(3 * [double]$radius, 20000)))
 			timewarpAltitudeLimits = $warp
 			ScienceValues
@@ -158,7 +170,7 @@ foreach ($s in $stars) {
 				sunLensFlareColor = 0,0,0,1
 				givesOffLight = $(if ($gives) { 'true' } else { 'false' })
 				sunAU = $(N $au)
-				luminosity = $(if ($lum -gt 0) { 1360 } else { 0 })
+				luminosity = $(N $flux)
 				insolation = 0.15
 				sunlightShadowStrength = 0.9
 				IntensityCurve

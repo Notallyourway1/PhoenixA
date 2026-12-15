@@ -46,7 +46,9 @@ namespace PhoenixTex
             "Yselde soil soil cracked shale", "Torvik gravel ice snow rock", "Embrel soot gravel crust crust",
             "Azrik crystal crust ropes crystal", "Belune sand gravel crystal rock", "Corrim cracked soil soil shale",
             "Dathe ice gravel shale ice", "Enniv snow snow snow ice", "Voshti soot crystal crystal crystal",
-            "Wenlo ice crystal cracked ice", "Ghorran soot cracked soot rock", "Nokta soot gravel crystal crust"
+            "Wenlo ice crystal cracked ice", "Ghorran soot cracked soot rock", "Nokta soot gravel crystal crust",
+            "Vardusk columns crust crystal columns", "Thessryn snow ice cracked ice", "Kovarre rock cracked gravel rock",
+            "Penumel regolith shale crystal shale", "Aubrin sand soil crystal rock"
         };
 
         public static readonly TerrainStyle[] Styles = Dress();

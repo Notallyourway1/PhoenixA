@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using PhoenixSky;
 using PhoenixTex;
 
@@ -110,13 +111,16 @@ public static class ActivityTests
         foreach (string kind in new[] { "yellow", "orange", "ember", "red" })
         {
             int drawn = 0;
-            for (double t = 0; t < 400; t += 23)
+            // from all round: a low arch seen side-on is the one whose glow could sink into the star
+            for (double t = 0; t < 400; t += 2.3)
             {
-                RecordingMesh m = Star(kind, 2.5, t, 1f)[3];
+                Vec3d from = new Vec3d(Math.Cos(t), 0.4 * Math.Sin(3.1 * t), Math.Sin(t)).Normalized * (2.5 * Radius);
+                RecordingMesh m = new RecordingMesh();
+                SkyActivity.Arches(m, from, Pole, Radius, Style(kind), Gold, t, 1f);
                 foreach (Vec3d p in m.Positions)
                 {
-                    double out_ = (p - At(2.5)).Length / Radius;
-                    Check.True(out_ > 0.99 && out_ < 1.25, kind + " arch at " + out_ + " radii");
+                    double out_ = (p - from).Length / Radius;
+                    if (!(out_ > 0.99 && out_ < 1.25)) Check.True(false, kind + " arch at " + out_ + " radii, at " + t);
                     drawn++;
                 }
             }
@@ -139,6 +143,52 @@ public static class ActivityTests
         }
         Check.True(low < 0.05 && high > 0.9, "from " + low + " to " + high);
         Check.True(rise > 0.1, "rises sharply");
+    }
+
+    // a spot group in full blaze is carried over the star's edge now and then: its light sinks, it is not switched off
+    public static void AFlareSinksBehindTheEdgeWithoutABlink()
+    {
+        foreach (string name in new[] { "PHA_M2", "PHA_M3", "PHA_M4", "PHA_K3" })
+            foreach (double away in new[] { 2.5, 9 })
+            {
+                GlowStyle s = GlowStyles.For(name == "PHA_K3" ? "orange" : "ember", name);
+                double last = 0;
+                for (double t = 5395; t < 5495; t += 1.0 / 30)
+                {
+                    RecordingMesh glows = new RecordingMesh();
+                    SkyActivity.Flares(new RecordingMesh(), glows, At(away), Pole, Radius, s, Gold, t, 1f);
+                    double light = 0;
+                    for (int i = 0; i < glows.Colours.Count; i += 4) light += glows.Colours[i].a;
+                    Check.True(last - light < 0.06, name + " from " + away + " loses " + (last - light) + " of its light at once, at " + t);
+                    last = light;
+                }
+            }
+    }
+
+    // arches and field lines have the same points whether they are hidden or not, so each can be followed
+    public static void ArchesAndFieldLinesGoBehindTheStarWithoutABlink()
+    {
+        foreach (string kind in new[] { "yellow", "ember", "magnetar" })
+        {
+            GlowStyle s = Style(kind);
+            RecordingMesh was = null;
+            // a magnetar turns in 3.76 s, and its lines sweep past the star many times faster than any arch moves
+            double lasts = kind == "magnetar" ? 0.6 : 8, step = kind == "magnetar" ? 0.001 : 1.0 / 60;
+            for (double t = 30; t < 30 + lasts; t += step)
+            {
+                RecordingMesh m = new RecordingMesh();
+                if (kind == "magnetar") SkyActivity.Magnet(m, At(6), Pole, new Vec3d(1, 0, 0), Radius, s, Gold, t, 1f);
+                else SkyActivity.Arches(m, At(3), Pole, Radius, s, Gold, t, 1f);
+                if (was != null)
+                {
+                    Check.True(was.Colours.Count == m.Colours.Count, kind + " keeps its points: " + was.Colours.Count + " then " + m.Colours.Count + " at " + t);
+                    for (int i = 0; i < m.Colours.Count; i++)
+                        if (Math.Abs(was.Colours[i].a - m.Colours[i].a) >= 0.1)
+                            Check.True(false, kind + " steps by " + (m.Colours[i].a - was.Colours[i].a) + " at " + t);
+                }
+                was = m;
+            }
+        }
     }
 
     public static void AMagnetarsFieldTurnsAndItsBeamsReachFar()
@@ -165,6 +215,25 @@ public static class ActivityTests
         }
     }
 
+    public static void TheGlowRoundAMagnetarsBeamStaysWiderThanItsCore()
+    {
+        GlowStyle s = Style("magnetar");
+        foreach (double away in new[] { 4.0, 40, 400 })
+        {
+            RecordingMesh m = new RecordingMesh();
+            SkyActivity.Magnet(m, At(away), Pole, new Vec3d(1, 0, 0), Radius, s, Gold, 1.0, 1f);
+            // the beams come last: at each pole a core strip and then the glow round it, 40 steps of two points each
+            int first = m.Positions.Count - 320;
+            for (int end = 0; end < 2; end++)
+                for (int i = 0; i < 40; i++)
+                {
+                    int core = first + end * 160 + 2 * i, halo = core + 80;
+                    double thin = (m.Positions[core + 1] - m.Positions[core]).Length, wide = (m.Positions[halo + 1] - m.Positions[halo]).Length;
+                    Check.True(wide > 2.5 * thin, "from " + away + " radii, step " + i + ": the glow is " + wide / thin + " times the core");
+                }
+        }
+    }
+
     public static void TheStreamLeavesTheDonorAndWindsInRoundItsPartner()
     {
         Vec3d donor = new Vec3d(1e9, 0, 8e9), taker = new Vec3d(-1e9, 0, 8e9);
@@ -182,6 +251,25 @@ public static class ActivityTests
         Check.True(nearDonor < 3.2e8 && nearTaker < 2e8, "from " + nearDonor + " to " + nearTaker);
         Check.True(sideways > 2e8, "curves the way the pair turns");
         Sound(Nothing(delegate(RecordingMesh r) { SkyActivity.Stream(r, donor, donor, 1e8, new Vec3d(), Gold, 0, 1f); }), "on top of itself");
+    }
+
+    // Zoomed right in on the small black hole, the camera is far closer to it than to the rest of the stream. No glow
+    // may be sized by that longer distance: one round the hole itself filled the whole view with a grey wash.
+    public static void NoGlowOfTheStreamFillsTheViewFromClose()
+    {
+        Vec3d taker = new Vec3d(1e6, -5e5, 5.7e6), donor = taker + new Vec3d(2e9, 0, 3e8);
+        foreach (double seconds in new[] { 0.0, 4.0, 311.0 })
+        {
+            RecordingMesh m = new RecordingMesh();
+            SkyActivity.Stream(m, donor, taker, 2.78e8, new Vec3d(0, 0, 1), Gold, seconds, 1f);
+            foreach (int[] q in m.Quads)
+            {
+                if (q.All(i => m.Vs[i] == 0.5f)) continue;          // the ribbon: long by nature, its width is held down
+                Vec3d middle = (m.Positions[q[0]] + m.Positions[q[1]] + m.Positions[q[2]] + m.Positions[q[3]]) * 0.25;
+                double across = q.Max(i => (m.Positions[i] - middle).Length) / middle.Length;
+                Check.True(across < 0.2, "a glow spreads " + across + " times its own distance");
+            }
+        }
     }
 
     static RecordingMesh Nothing(Action<RecordingMesh> draw)

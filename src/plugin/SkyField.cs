@@ -45,7 +45,9 @@ namespace PhoenixSky
             if (!(strength > 0) || eye.IsBad) return;
             double toHole = eye.Length;
             double hidden = toHole > shadow ? Math.Asin(shadow / toHole) : Math.PI / 2;
-            double edge = Math.Cos(hidden);
+            // a star takes the width of a few pixels to slide behind the edge
+            const double Slide = 0.003;
+            double edge = Math.Cos(hidden), clear = Math.Cos(hidden + Slide);
             Vec3d inward = eye.Normalized * -1, up0 = new Vec3d(0, 1, 0), other = new Vec3d(1, 0, 0);
             for (int i = 0; i < Count; i++)
             {
@@ -53,11 +55,16 @@ namespace PhoenixSky
                 double d = p.Length;
                 if (!(d > 0)) continue;
                 Vec3d view = p * (1 / d);
-                if (d > toHole && Vec3d.Dot(view, inward) > edge) continue;
+                double near = d > toHole ? Vec3d.Dot(view, inward) : -1;
+                if (near > edge) continue;
                 // how bright it looks from here: 0 is one Sun at 2e16 m
                 double bright = stars[i].Magnitude - 2 * Math.Log10(d / 2e16);
                 double light = Math.Max(0.2, Math.Min(1.0, 0.68 + 0.2 * bright)) * strength;
-                if (light < 0.02) continue;
+                if (near > clear) light *= SkyShapes.Smooth(hidden, hidden + Slide, Math.Acos(near));
+                // As the whole crowd fades the faint ones go first. Dropped all at one moment they would be missed: there
+                // are thousands of them, and most lie round the middle.
+                light *= SkyShapes.Smooth(0.01, 0.05, light);
+                if (!(light > 0.0005)) continue;
                 double half = 0.0019 * Math.Max(0.7, Math.Min(2.15, 1 + 0.24 * bright)) * d;
                 Vec3d right = Vec3d.Cross(view, Math.Abs(view.y) < 0.99 ? up0 : other).Normalized;
                 Vec3d up = Vec3d.Cross(right, view);

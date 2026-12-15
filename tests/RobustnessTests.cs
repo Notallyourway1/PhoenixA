@@ -126,10 +126,10 @@ public static class RobustnessTests
         SkyLayers l = ShapeTests.Layers(out meshes);
         Vec3d hole = new Vec3d(3e15, -1e15, 2e15);
         Vec3d toward = hole.Normalized;
-        shapes.Galaxy(l, hole, Axis, Side, 1f);
+        shapes.Galaxy(l, hole, 1f);
         shapes.Filaments(l, hole, Axis, Side, Sight, 1f);
         shapes.Jets(l, hole, toward, Axis, Side, seconds, 1f);
-        shapes.Core(l, hole, Axis, hole.Length, 1f);
+        shapes.Core(l, hole, hole.Length, 1f);
         shapes.StandIn(l, hole, toward, Axis, Side, seconds, 1f);
         List<Vec3d> all = new List<Vec3d>();
         foreach (RecordingMesh m in meshes) all.AddRange(m.Positions);

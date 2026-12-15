@@ -49,7 +49,16 @@ namespace PhoenixSky
         // corona textures repeat both ways: they slide round the star and outwards from it
         public static Texture2D Rays() { return Make(256, 256, TextureWrapMode.Repeat, SkyTextures.Rays, true); }
         public static Texture2D Wisp() { return Make(256, 256, TextureWrapMode.Repeat, SkyTextures.Wisp, true); }
+        // blown-off gas: a tongue that repeats along its length, and a ragged cloud
+        public static Texture2D Trail()
+        {
+            Texture2D t = Make(256, 128, TextureWrapMode.Repeat, SkyTextures.Trail, true);
+            t.wrapModeV = TextureWrapMode.Clamp;
+            return t;
+        }
+        public static Texture2D Puff() { return Make(128, 128, TextureWrapMode.Clamp, SkyTextures.Puff, true); }
         // the pieces of a lens flare
+        public static Texture2D Burst() { return Make(384, 384, TextureWrapMode.Clamp, SkyTextures.Burst, true); }
         public static Texture2D Needle() { return Make(256, 64, TextureWrapMode.Clamp, SkyTextures.Needle, true); }
         public static Texture2D Hex() { return Make(128, 128, TextureWrapMode.Clamp, SkyTextures.Hex, true); }
         public static Texture2D Disc() { return Make(128, 128, TextureWrapMode.Clamp, SkyTextures.Disc, true); }

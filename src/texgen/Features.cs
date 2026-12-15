@@ -12,7 +12,7 @@ namespace PhoenixTex
         Rings, Plain, Scarps, Maria, Maze, Patches, Coronae, Tesserae, Rivers, Chaos, Grooves, Geysers
     }
 
-    public enum Geography { Scattered, Supercontinent, Archipelago, Twins, RingSea, EquatorBelt, PolarLands, Strips, Lakelands }
+    public enum Geography { Scattered, Supercontinent, Archipelago, Twins, RingSea, EquatorBelt, PolarLands, Strips, Lakelands, Crescent }
 
     public sealed class Signature
     {
@@ -90,6 +90,12 @@ namespace PhoenixTex
             Live(d, "Zephrine", Geography.Archipelago);
             Live(d, "Yselde", Geography.PolarLands);
             Live(d, "Corrim", Geography.EquatorBelt);
+            // the worlds by the black hole (Hole.cs)
+            Add(d, "Vardusk", 1.1, 0.6, 0.4, Mark.Belt, Mark.Volcano);
+            Add(d, "Thessryn", 6, 0.7, 1.4, Mark.Chaos, Mark.Geysers);
+            Add(d, "Kovarre", 1.2, 0.7, 1.3, Mark.Basin, Mark.Polygons);
+            Add(d, "Penumel", 1.3, 0.8, 0.9, Mark.Scarps, Mark.Maria);
+            Live(d, "Aubrin", Geography.Crescent);
             return d;
         }
 
@@ -637,6 +643,16 @@ namespace PhoenixTex
                     Noise.Cells(px * 4.5, py * 4.5, pz * 4.5, seed + 903, out f1, out f2, out id);
                     double lake = id < 0.42 ? Step(0.62, 0.18, f1) : 0;
                     return continent * 0.45 + 0.17 - lake * 0.6;
+                }
+                case Geography.Crescent:                // one great curved land, horns reaching round a deep bay
+                {
+                    double[] side = Cross(c, new double[] { 0, 1, 0 });
+                    double a = Math.Acos(Math.Max(-1, Math.Min(1, c[0] * px + c[1] * py + c[2] * pz)));
+                    double bx = c[0] * Math.Cos(0.7) + side[0] * Math.Sin(0.7), by = c[1] * Math.Cos(0.7) + side[1] * Math.Sin(0.7),
+                           bz = c[2] * Math.Cos(0.7) + side[2] * Math.Sin(0.7);
+                    double b = Math.Acos(Math.Max(-1, Math.Min(1, bx * px + by * py + bz * pz)));
+                    double moon = Math.Min(Step(1.55, 1.15, a), Step(0.62, 0.98, b));   // inside the wide circle, outside the narrow
+                    return continent * 0.5 + moon * 0.66 - 0.31;
                 }
                 default: return continent;
             }

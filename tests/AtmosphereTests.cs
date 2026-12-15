@@ -206,7 +206,7 @@ public static class AtmosphereTests
         }
         giants.Sort(StringComparer.Ordinal);
         listed.Sort(StringComparer.Ordinal);
-        Check.True(giants.Count == 11, "eleven giants have clouds, " + giants.Count);
+        Check.True(giants.Count == 12, "twelve giants have clouds, " + giants.Count);
         Check.True(string.Join(",", listed.ToArray()) == string.Join(",", giants.ToArray()),
                    "stand-ins for [" + string.Join(",", listed.ToArray()) + "], clouded giants [" + string.Join(",", giants.ToArray()) + "]");
     }
@@ -234,7 +234,7 @@ public static class AtmosphereTests
             List<CfgNode> template = Find(bodies[layer.Value("body")], "Template");
             if (template.Count > 0 && template[0].Value("name") == "Jool") decks.Add(layer);
         }
-        Check.True(decks.Count == 11, "eleven giant decks, " + decks.Count);
+        Check.True(decks.Count == 12, "twelve giant decks, " + decks.Count);
         return decks;
     }
 

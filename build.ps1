@@ -36,7 +36,7 @@ switch ($Task) {
     }
     'test' {
         $src = @(Get-ChildItem "$root\tests" -Filter *.cs | ForEach-Object FullName)
-        $src += "$root\src\plugin\SkyMath.cs", "$root\src\plugin\SkyShapes.cs", "$root\src\plugin\SkyTextures.cs", "$root\src\plugin\SkyCorona.cs", "$root\src\plugin\SkyFlare.cs", "$root\src\plugin\SkyField.cs", "$root\src\plugin\SkySurface.cs", "$root\src\plugin\SkyGate.cs", "$root\src\plugin\SkyWind.cs", "$root\src\plugin\SkyActivity.cs"
+        $src += "$root\src\plugin\SkyMath.cs", "$root\src\plugin\SkyShapes.cs", "$root\src\plugin\SkyTextures.cs", "$root\src\plugin\SkyCorona.cs", "$root\src\plugin\SkyFlare.cs", "$root\src\plugin\SkyField.cs", "$root\src\plugin\SkySurface.cs", "$root\src\plugin\SkyGate.cs", "$root\src\plugin\SkyWind.cs", "$root\src\plugin\SkyActivity.cs", "$root\src\plugin\SkyEvents.cs", "$root\src\plugin\SkyRoutes.cs", "$root\src\plugin\StarImpostor.cs"
         $src += @(Get-ChildItem "$root\src\texgen" -Filter *.cs -ErrorAction SilentlyContinue | Where-Object Name -ne 'Program.cs' | ForEach-Object FullName)
         Invoke-Csc (@('/target:exe', "/out:$out\tests.exe", '/r:System.Drawing.dll', '/warn:4') + $src)
         & "$out\tests.exe" $root
@@ -45,7 +45,7 @@ switch ($Task) {
     }
     'preview' {
         # .\build.ps1 preview -Poses 3e15,0,20 1e16,90,0 : draws the sky from those camera spots to preview.png
-        $src = @("$root\tools\preview\Preview.cs", "$root\tests\RecordingMesh.cs", "$root\src\plugin\SkyMath.cs", "$root\src\plugin\SkyShapes.cs", "$root\src\plugin\SkyTextures.cs", "$root\src\plugin\SkyCorona.cs", "$root\src\plugin\SkyFlare.cs", "$root\src\plugin\SkyField.cs", "$root\src\plugin\SkySurface.cs", "$root\src\plugin\SkyGate.cs", "$root\src\plugin\SkyWind.cs", "$root\src\plugin\SkyActivity.cs", "$root\src\texgen\Noise.cs")
+        $src = @("$root\tools\preview\Preview.cs", "$root\tests\RecordingMesh.cs", "$root\src\plugin\SkyMath.cs", "$root\src\plugin\SkyShapes.cs", "$root\src\plugin\SkyTextures.cs", "$root\src\plugin\SkyCorona.cs", "$root\src\plugin\SkyFlare.cs", "$root\src\plugin\SkyField.cs", "$root\src\plugin\SkySurface.cs", "$root\src\plugin\SkyGate.cs", "$root\src\plugin\SkyWind.cs", "$root\src\plugin\SkyActivity.cs", "$root\src\plugin\SkyEvents.cs", "$root\src\plugin\SkyRoutes.cs", "$root\src\plugin\StarImpostor.cs", "$root\src\texgen\Noise.cs")
         Invoke-Csc (@('/target:exe', "/out:$out\preview.exe", '/r:System.Drawing.dll', '/optimize+') + $src)
         $png = Join-Path $out 'preview.png'
         & "$out\preview.exe" $png @Poses
@@ -65,7 +65,8 @@ switch ($Task) {
         if (-not (Test-Path "$stock\Assembly-CSharp.dll")) { throw "no KSP at '$Ksp': pass -Ksp <folder> or set KSP_DIR" }
         $dest = "$root\GameData\PhoenixA\Plugins"
         New-Item -ItemType Directory -Force $dest | Out-Null
-        $refs = 'mscorlib', 'System', 'System.Core', 'netstandard', 'Assembly-CSharp', 'UnityEngine', 'UnityEngine.CoreModule', 'UnityEngine.ImageConversionModule', 'UnityEngine.InputLegacyModule', 'UnityEngine.ParticleSystemModule', 'UnityEngine.MathematicsModule', 'UnityEngine.ManagedKernelModule', 'Unity.Mathematics' |
+        $refs = 'mscorlib', 'System', 'System.Core', 'netstandard', 'Assembly-CSharp', 'UnityEngine', 'UnityEngine.CoreModule', 'UnityEngine.AssetBundleModule', 'UnityEngine.ImageConversionModule', 'UnityEngine.InputLegacyModule', 'UnityEngine.ParticleSystemModule', 'UnityEngine.MathematicsModule', 'UnityEngine.ManagedKernelModule', 'Unity.Mathematics',
+            'UnityEngine.IMGUIModule', 'UnityEngine.TextRenderingModule', 'UnityEngine.AnimationModule', 'UnityEngine.PhysicsModule', 'UnityEngine.UI' |
             Where-Object { Test-Path "$stock\$_.dll" } | ForEach-Object { "/r:$stock\$_.dll" }
         $src = @(Get-ChildItem "$root\src\plugin" -Filter *.cs | ForEach-Object FullName)
         Invoke-Csc (@('/target:library', "/out:$dest\PhoenixSky.dll", '/nostdlib+', '/noconfig', '/optimize+', '/warn:4') + $refs + $src)

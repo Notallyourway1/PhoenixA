@@ -127,7 +127,7 @@ public static class LookTests
         Vec3d hole = Sight * 3e17;       // seen from the side: end-on pieces are not drawn
         RecordingMesh[] m = DrawJets(1.0, hole);
         Check.True(m[3].Quads.Count >= 14, "knots, base flares, lobes' hot spots: " + m[3].Quads.Count);
-        // spine + two strands per jet on the thin layer, each of 65 samples
+        // the spine and two strands per jet on the thin layer
         Check.True(m[10].Positions.Count >= 2 * 65 * 3 * 2 - 4, "strands on the core layer: " + m[10].Positions.Count);
         foreach (Vec3d p in m[10].Positions) Check.True(!p.IsBad, "finite");
     }
@@ -144,11 +144,50 @@ public static class LookTests
 
     public static void JetsAgeFromBlueWhiteAtTheBaseToVioletAtTheTip()
     {
-        RecordingMesh glow = DrawJets(0, new Vec3d(3e15, 1e15, 2e15))[9];
-        // 65 samples per jet, two vertices each: the first jet's base is early, its tip late
-        Rgba baseColour = glow.Colours[2 * 10], tipColour = glow.Colours[2 * 58];
+        Vec3d hole = new Vec3d(3e15, 1e15, 2e15);
+        RecordingMesh glow = DrawJets(0, hole)[9];
+        Rgba baseColour = new Rgba(), tipColour = new Rgba();
+        for (int i = 0; i + 1 < glow.Positions.Count; i += 2)           // up one jet, skin after skin
+        {
+            double up = Vec3d.Dot((glow.Positions[i] + glow.Positions[i + 1]) * 0.5 - hole, Axis);
+            if (baseColour.a == 0f && up > 20 * 2.954e13) baseColour = glow.Colours[i];
+            if (tipColour.b == 0f && up > 0.8 * new SkyLook().NorthJet) tipColour = glow.Colours[i];
+        }
         Check.True(tipColour.r > baseColour.r + 0.12f, "redder with age: " + baseColour.r + " -> " + tipColour.r);
         Check.True(baseColour.b >= 0.95f, "blue-white at the base");
+    }
+
+    // The jets are not smooth rods: gas surges up them, so the spine is bright in places and faint in others, the pattern
+    // moves outwards, and the spine winds off the centre line.
+    public static void GasSurgesUpTheJetsAndTheSpineWindsRoundItsLine()
+    {
+        double low = 1, high = 0, moved = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            double folds = i * 0.06, here = SkyShapes.Surge(folds, 10, 3.1);
+            Check.True(here >= 0 && here <= 1, "a surge of " + here);
+            low = Math.Min(low, here);
+            high = Math.Max(high, here);
+            moved = Math.Max(moved, Math.Abs(here - SkyShapes.Surge(folds, 16, 3.1)));
+        }
+        Check.True(low < 0.15 && high > 0.85, "surges from " + low + " to " + high);
+        Check.True(moved > 0.3, "the surges stand still: " + moved);
+
+        // the spine's ribbon, seen from the side: its middle strays from the straight line a plain jet would take
+        Vec3d hole = new Vec3d(0, 0, 3e16);
+        RecordingMesh core = DrawJets(5, hole)[10];
+        double farthest = 0;
+        for (int i = 2 * 20; i + 1 < 2 * 100; i += 2)
+        {
+            Vec3d middle = (core.Positions[i] + core.Positions[i + 1]) * 0.5 - hole;
+            double up = Vec3d.Dot(middle, Axis);
+            if (up <= 0) continue;
+            double width = SkyMath.JetHalfWidth(up, SkyShapes.DiskInnerRadii * 2.954e13, 0.018, 2.954e17);
+            double straight = 0.035 * up * Math.Sin(2 * Math.PI * 0.9 * up / 4.011e19);      // the jet's own gentle bend
+            Vec3d off = middle - Axis * up - Side * straight;
+            farthest = Math.Max(farthest, off.Length / width);
+        }
+        Check.True(farthest > 0.2 && farthest < 0.6, "the spine is " + farthest + " half-widths off the line");
     }
 
     // the jet's sheath: its walls shine more than its middle, as in the real jets that have been resolved
@@ -232,7 +271,7 @@ public static class LookTests
         RecordingMesh[] meshes;
         SkyLayers l = Layers(out meshes);
         Vec3d hole = new Vec3d(0.2, -0.5, 0.84).Normalized * 3e20;
-        new SkyShapes(new SkyLook()).Core(l, hole, Axis, 3e20, 1f);
+        new SkyShapes(new SkyLook()).Core(l, hole, 3e20, 1f);
         Check.True(meshes[11].Quads.Count >= 3, "core glow billboards");
         Check.True(meshes[12].Quads.Count >= 1, "diffraction spikes on the core");
         double widest = 0;

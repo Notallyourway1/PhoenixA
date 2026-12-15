@@ -43,7 +43,7 @@ public static class ScatterTests
             Check.True(body.Nodes.Count == 2, b.Key + " has two scatters");
             Check.True(body.Nodes[0].Value("name") == "Landmark" && body.Nodes[1].Value("name") == "Underfoot", b.Key + " names");
         }
-        Check.True(ground == scattered.Count && ground == 54, "54 worlds, " + ground + " with ground, " + scattered.Count + " scattered");
+        Check.True(ground == scattered.Count && ground == 59, "59 worlds, " + ground + " with ground, " + scattered.Count + " scattered");
         foreach (Grove g in Scatters.Groves)
             Check.Near(Scatters.Radius(g.World), ConfigTests.Bodies()["PHA_" + g.World].Node("Properties").Number("radius"), 0.5);
     }
@@ -199,7 +199,7 @@ public static class ScatterTests
             Check.True(!mixes.ContainsKey(mix), s.Name + " has the ground of " + (mixes.ContainsKey(mix) ? mixes[mix] : ""));
             mixes[mix] = s.Name;
         }
-        Check.True(mixes.Count == 54, "a mix for each of 54 worlds, got " + mixes.Count);
+        Check.True(mixes.Count == 59, "a mix for each of 59 worlds, got " + mixes.Count);
     }
 
     // living worlds paint their plants from their own picture: it has to repeat upwards without a seam

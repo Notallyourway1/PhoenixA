@@ -66,6 +66,18 @@ public static class UnityKitTests
         Check.True(verify > 0 && bundle > verify, "Verify runs before the bundle is written");
     }
 
+    // The sparks once circled against the disk they are part of. Unity turns them forwards about the disk's axis for a
+    // number above 0, and the disk and the worlds go backwards (FlowTests.TheDisksTurnWithWhatGoesRoundTheHoles).
+    public static void TheDustCirclesTheWayTheDiskTurns()
+    {
+        Check.True(Constant(File.ReadAllText(Source), "velocity\\.orbitalZ") < 0, "the builder sends the sparks backwards");
+        // and so does the prefab that was made from it and went into the bundle
+        string prefab = File.ReadAllText(Path.Combine(TestPaths.Root, "unity", "Assets", "Generated", "PhoenixA_Dust.prefab"));
+        Match m = Regex.Match(prefab, @"orbitalZ:\s+serializedVersion: \d+\s+minMaxState: \d+\s+scalar: ([0-9.eE+\-]+)");
+        Check.True(m.Success, "the prefab says how fast the sparks circle");
+        Check.True(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) < 0, "the prefab sends the sparks backwards, not " + m.Groups[1].Value);
+    }
+
     public static void ScaledDecoratorConfigsNeedWhatTheBodyNeeds()
     {
         string dir = Path.Combine(Pack, "ScaledDecorator");

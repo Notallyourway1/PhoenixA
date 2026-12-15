@@ -139,7 +139,7 @@ public static class ConfigTests
                 if (top.Name.StartsWith("@Kopernicus"))
                     foreach (CfgNode b in top.Nodes)
                         if (b.Name == "Body") d.Add(b.Value("name"), b);     // Add throws on duplicates
-        Check.True(d.Count == 129, "129 bodies, got " + d.Count);
+        Check.True(d.Count == 140, "140 bodies, got " + d.Count);
         return d;
     }
 
@@ -179,10 +179,150 @@ public static class ConfigTests
         }
     }
 
+    // The game keeps each world's shape, as seen from space, in the file its config names, and goes on using it whatever
+    // happens to the ground. The name has to follow the ground, or an update shows the old world from orbit.
+    public static void EachWorldsSavedShapeIsNamedAfterItsGround()
+    {
+        int solid = 0;
+        List<string> wrong = new List<string>();
+        foreach (KeyValuePair<string, CfgNode> b in Bodies())
+        {
+            string file = b.Value.Value("cacheFile"), want = "PhoenixA/Cache/" + b.Key + ".bin";     // stars and giants are balls
+            CfgNode mods = b.Value.Node("PQS") == null ? null : b.Value.Node("PQS").Node("Mods");
+            if (b.Value.Node("Wormhole") != null)
+                Check.True(mods.Nodes.Count == 1 && mods.Node("VertexHeightOffset").Number("offset") == -7999 && Radius(b.Value) == 8000,
+                           b.Key + " is no longer the point that older versions saved for it: its file needs a new name");
+            else if (mods != null)
+            {
+                solid++;
+                CfgNode map = mods.Node("VertexHeightMap"), fine = mods.Node("VertexSimplexHeight"), from = b.Value.Node("Template");
+                int haze = mods.Node("AerialPerspectiveMaterial") != null ? 1 : 0;      // colours far ground, shapes nothing
+                Check.True(mods.Nodes.Count == 3 + haze && mods.Node("VertexColorMap") != null, b.Key + ": something else shapes its ground, so it belongs in the name too");
+                bool sea = (from.Value("name") == "Laythe" || from.Value("name") == "Eve") && from.Value("removeOcean") != "true";
+                string[] shape = { b.Value.Node("Properties").Value("radius"), sea ? "sea" : "dry", map.Value("offset"), map.Value("deformity"), fine.Value("deformity"),
+                                   fine.Value("frequency"), fine.Value("octaves"), fine.Value("persistence"), fine.Value("seed") };
+                want = Systems.CacheFile(b.Key, shape, File.ReadAllBytes(Path.Combine(TestPaths.Root, "GameData", map.Value("map"))));
+            }
+            if (file != want) wrong.Add(want);
+        }
+        Check.True(solid == 59, "looked at " + solid + " solid worlds");
+        Check.True(wrong.Count == 0, wrong.Count + " saved shapes are not named after the ground as it is now; cacheFile should be " + string.Join(", ", wrong.ToArray()));
+    }
+
+    public static void AnyChangeOfTheGroundMakesANewSavedShape()
+    {
+        string[] shape = { "470000", "sea", "-2017", "5000", "34", "24", "5", "0.5", "7393" };
+        byte[] map = { 1, 2, 3, 4, 5 };
+        string was = Systems.CacheFile("PHA_Zephrine", shape, map);
+        Check.True(was == Systems.CacheFile("PHA_Zephrine", (string[])shape.Clone(), (byte[])map.Clone()), "the same ground keeps its file");
+        Check.True(System.Text.RegularExpressions.Regex.IsMatch(was, @"^PhoenixA/Cache/PHA_Zephrine_[0-9a-f]{8}\.bin$"), "a plain file name: " + was);
+        for (int i = 0; i < shape.Length; i++)
+        {
+            string[] other = (string[])shape.Clone();
+            other[i] += "1";
+            Check.True(Systems.CacheFile("PHA_Zephrine", other, map) != was, "number " + i + " counts");
+        }
+        for (int i = 0; i < map.Length; i++)
+        {
+            byte[] other = (byte[])map.Clone();
+            other[i]++;
+            Check.True(Systems.CacheFile("PHA_Zephrine", shape, other) != was, "byte " + i + " of the map counts");
+        }
+        string[] moved = { "470000", "sea", "-20175", "000", "34", "24", "5", "0.5", "7393" };       // the same letters, split elsewhere
+        Check.True(Systems.CacheFile("PHA_Zephrine", moved, map) != was, "the numbers are kept apart");
+    }
+
+    // Left alone, the game lets Kerbol shine on every world there is at full strength, however far away: ours would have a
+    // second, white sun. Its light has to end before them, stay as it is for anybody's world near Kerbol, and give way to
+    // the curves of a pack that brings its own.
+    public static void KerbolsLightEndsBeforeOurWorlds()
+    {
+        CfgNode hole = Bodies()["PhoenixA"];
+        double nearest = Sma(hole) * (1 - hole.Node("Orbit").Number("eccentricity")) - Soi(hole);
+        List<CfgNode> suns = All("@Body[Sun]");
+        Check.True(suns.Count == 1, suns.Count + " patches for Kerbol");
+        CfgNode light = suns[0].Node("@ScaledVersion").Node("%Light");
+        string[] curves = { "IntensityCurve", "ScaledIntensityCurve", "IVAIntensityCurve" };
+        double[] full = { 0.9, 0.9, 0.81 }, unit = { 1, 6000, 1 };      // the game's own strengths; models are drawn 1:6000
+        Check.True(light.Nodes.Count == 3 && light.Values.Count == 0, "only the three curves are touched");
+        for (int i = 0; i < curves.Length; i++)
+        {
+            CfgNode curve = light.Node("&" + curves[i]);
+            Check.True(curve != null, curves[i] + " is only added where nobody else has one");
+            List<double[]> keys = new List<double[]>();
+            foreach (KeyValuePair<string, string> v in curve.Values)
+                keys.Add(Array.ConvertAll(v.Value.Split(' '), n => double.Parse(n, CultureInfo.InvariantCulture)));
+            Check.True(keys.Count == 3 && keys[0][0] == 0, curves[i] + " has three keys from 0");
+            foreach (double[] k in keys) Check.True(k.Length == 4, curves[i] + " gives both tangents of every key");
+            // Level up to the second key, then a straight line down: the game works a curved fall out in single precision,
+            // and over 1e17 m the part that bends it is lost, so the light went below nothing (seen in the game: -1.5).
+            double slope = (keys[2][1] - keys[1][1]) / (keys[2][0] - keys[1][0]);
+            Check.True(keys[0][2] == 0 && keys[0][3] == 0 && keys[1][2] == 0 && keys[2][3] == 0, curves[i] + " is level before and after its fall");
+            Check.True(Math.Abs(keys[1][3] / slope - 1) < 1e-6, curves[i] + " leaves its second key along the straight line");
+            Check.True(Math.Abs(keys[2][2] / slope - 1) < 1e-6, curves[i] + " reaches its last key along the straight line");
+            Check.True(keys[0][1] == full[i] && keys[1][1] == full[i], curves[i] + " starts at the game's own strength");
+            Check.True(keys[1][0] * unit[i] >= 0.99e15, curves[i] + " leaves Kerbol's surroundings alone");
+            Check.True(keys[2][1] == 0 && keys[2][0] * unit[i] < nearest / 10, curves[i] + " has ended well before our worlds");
+            // The game sorts the keys by time and works the curve out in single precision: read it the same way.
+            Check.True(keys[0][0] < keys[1][0] && keys[1][0] < keys[2][0], curves[i] + " has its keys in order of distance");
+            double last = full[i];
+            foreach (double metres in new[] { 0, 5e14, 1e15, 1e16, 3e16, 5.8e16, 8e16, 9.9e16, 1e17, 1e18, nearest })
+            {
+                double v = CurveAt(keys, metres / unit[i]);
+                Check.True(v >= 0 && v <= full[i] + 1e-6 && v <= last + 1e-6, curves[i] + " at " + metres.ToString("G3", CultureInfo.InvariantCulture)
+                    + " m gives " + v.ToString("G6", CultureInfo.InvariantCulture) + ": between nothing and full, never rising");
+                last = v;
+            }
+            Check.True(CurveAt(keys, 1e15 / unit[i]) > full[i] - 1e-3, curves[i] + " is still full 1e15 m from Kerbol");
+            Check.True(CurveAt(keys, nearest / unit[i]) == 0, curves[i] + " is nothing at the nearest of our worlds");
+        }
+    }
+
+    // Unity's AnimationCurve, as the game evaluates it: keys sorted by time, a Hermite segment between two keys worked out in
+    // single precision, the first and last values held beyond the ends.
+    static double CurveAt(List<double[]> keys, double at)
+    {
+        List<double[]> sorted = new List<double[]>(keys);
+        sorted.Sort((a, b) => a[0].CompareTo(b[0]));
+        float x = (float)at;
+        if (x <= (float)sorted[0][0]) return (float)sorted[0][1];
+        if (x >= (float)sorted[sorted.Count - 1][0]) return (float)sorted[sorted.Count - 1][1];
+        int k = 0;
+        while (x > (float)sorted[k + 1][0]) k++;
+        float t0 = (float)sorted[k][0], t1 = (float)sorted[k + 1][0], v0 = (float)sorted[k][1], v1 = (float)sorted[k + 1][1];
+        float dt = t1 - t0, t = (x - t0) / dt, m0 = (float)sorted[k][3] * dt, m1 = (float)sorted[k + 1][2] * dt;
+        float t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * v0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * v1 + (t3 - t2) * m1;
+    }
+
     // Coined names, checked against the installed mods and a web search on 2026-12-08.
+    // A world copied from one with a sea keeps that sea at the size of the original unless it has an Ocean node: Laythe's
+    // 500 km water stood 170 km over Corrim's ground and 100 km under Brisael's. Scatterer draws a sea of its own and hid it;
+    // without Scatterer that was all there was. removeAllPQSMods also takes away the water's movement and the haze over it.
+    public static void EverySeaIsMadeForItsWorld()
+    {
+        int seas = 0;
+        foreach (CfgNode b in Bodies().Values)
+        {
+            CfgNode template = b.Node("Template");
+            string from = template == null ? null : template.Value("name");
+            if (from != "Laythe" && from != "Eve" && from != "Kerbin" || template.Value("removeOcean") == "true") continue;
+            seas++;
+            string name = b.Value("name");
+            CfgNode ocean = b.Node("Ocean"), mods = ocean == null ? null : ocean.Node("Mods");
+            Check.True(mods != null, name + " has a sea of its own size");
+            CfgNode moving = mods.Node("OceanFX"), water = moving == null ? null : moving.Node("Watermain");
+            Check.True(water != null && water.Values.Count == 9, name + "'s water moves, through the game's nine frames");
+            foreach (KeyValuePair<string, string> frame in water.Values)
+                Check.True(frame.Key == "value" && frame.Value.StartsWith("BUILTIN/sea-water"), name + "'s water frames are the game's own");
+            Check.True(mods.Node("AerialPerspectiveMaterial") != null, name + "'s sea fades into the haze like its ground");
+        }
+        Check.True(seas == 10, "ten worlds with seas, got " + seas);
+    }
+
     public static void WorldsCarryTheirOwnNames()
     {
-        string wanted = "A1 Gate,Aldwen,Amber Gate,Arvund,Azrik,Azure Gate,Belune,Brevane,Brisael,C1 Gate,Caddoc,Calivarn,Calivarn Gate,Cindrel,Cinerath,Cinerath Gate,Corrim,Corvenne,Crimson Gate,Dathe,Delvaro,Dreval,Duskel,Embrel,Enniv,F1 Gate,F2 Gate,Faruna,Gelumbra,Ghorran,Gold Gate,Gresk,Haskel,Hethrin,Hollin,Ignavar,Ignavar Home Gate,Ignavar Tour Gate,Irrel,Isarqe,Ixmeru,Jade Gate,K1 Gate,K2 Gate,K3 Gate,Kethra,Lumeth,M2 Gate,M3 Gate,M4 Gate,Maelith,Marwake,Maubrel,Morvath,Nemmuth,Nidelle,Nimbari,Nokta,Olvarre,Oriq,Ormune,Ostrey,P1 Gate,PXA-A1,PXA-C1,PXA-D1,PXA-D2,PXA-D3,PXA-D4,PXA-E1,PXA-E1b,PXA-F1,PXA-F2,PXA-G1,PXA-K1,PXA-K2,PXA-K3,PXA-M1,PXA-M2,PXA-M3,PXA-M4,PXA-P1,PXA-R1,PXA-R2,PXA-R3,PXA-S1,PXA-S2,PXA-S3,PXA-S4,PXA-S5,PXA-V1,PXA-W1,PXA-X1,PXA-X1b,PXA-Y1,PXA-Y2,Pellorin,Phoenix A,Phoenix A Gate,Quenby,Quillara,R1 Gate,R2 Gate,R3 Gate,Rukmar,S5 Gate,Scorvik,Sivrane,Skeldrin,Skerrow,Solvash,Sorvaine,Thalquen,Tolvane,Torvik,Vandrel,Veshtal,Vigilorn,Vigilorn Gate,Violet Gate,Voshti,W1 Gate,Wenlo,Wyndrel,Y1 Gate,Y2 Gate,Yselde,Ysmere,Zephrine";
+        string wanted = "A1 Gate,Aldwen,Amber Gate,Arvund,Aubrin,Aubrin Gate,Azrik,Azure Gate,Belune,Brevane,Brisael,C1 Gate,Caddoc,Calivarn,Calivarn Gate,Cindrel,Cinerath,Cinerath Gate,Corrim,Corvenne,Crimson Gate,Dathe,Delvaro,Dreval,Duskel,Embrel,Enniv,F1 Gate,F2 Gate,Faruna,Gelumbra,Ghorran,Gold Gate,Gresk,Haskel,Hethrin,Hollin,Ignavar,Ignavar Home Gate,Ignavar Tour Gate,Irrel,Isarqe,Ixmeru,Jade Gate,K1 Gate,K2 Gate,K3 Gate,Kethra,Kovarre,Lumeth,M2 Gate,M3 Gate,M4 Gate,Maelith,Marwake,Maubrel,Morvath,Nemmuth,Nidelle,Nimbari,Nokta,Olvarre,Oriq,Ormune,Ossuvar,Ossuvar Gate,Ostrey,P1 Gate,PXA-A1,PXA-C1,PXA-D1,PXA-D2,PXA-D3,PXA-D4,PXA-E1,PXA-E1b,PXA-F1,PXA-F2,PXA-G1,PXA-K1,PXA-K2,PXA-K3,PXA-M1,PXA-M2,PXA-M3,PXA-M4,PXA-P1,PXA-R1,PXA-R2,PXA-R3,PXA-S1,PXA-S2,PXA-S3,PXA-S4,PXA-S5,PXA-V1,PXA-W1,PXA-X1,PXA-X1b,PXA-Y1,PXA-Y2,Pellorin,Penumel,Phoenix A,Phoenix A Gate,Quenby,Quillara,R1 Gate,R2 Gate,R3 Gate,Rukmar,S5 Gate,Scorvik,Silver Gate,Sivrane,Skeldrin,Skerrow,Solvash,Sorvaine,Thalquen,Thessryn,Thessryn Gate,Tolvane,Torvik,Vandrel,Vardusk,Vardusk Gate,Veshtal,Vigilorn,Vigilorn Gate,Violet Gate,Voshti,W1 Gate,Wenlo,Wyndrel,Y1 Gate,Y2 Gate,Yselde,Ysmere,Zephrine";
         Dictionary<string, double> existing = Existing();
         List<string> names = new List<string>();
         foreach (CfgNode b in Bodies().Values)
@@ -284,7 +424,7 @@ public static class ConfigTests
             double parentRadius = bodies.ContainsKey(parent) ? Radius(bodies[parent]) : 600000;
             Check.True(reach < Sma(b.Value) - parentRadius, b.Key + " lensing does not cut into " + parent);
         }
-        Check.True(gates == 30, "thirty gates, got " + gates);
+        Check.True(gates == 35, "thirty-five gates, got " + gates);
         // the sky plugin dresses every one of them, and nothing else, in a colour of its own
         List<CfgNode> dressed = All("PHOENIX_GATE");
         Check.True(dressed.Count == gates, "a surround for each gate, got " + dressed.Count);
@@ -298,13 +438,14 @@ public static class ConfigTests
         }
         // the six outer roads: each visits its three stars and comes home
         string[,] roads = { { "Azure", "PHA_A1,PHA_F1,PHA_F2" }, { "Gold", "PHA_Y1,PHA_Y2,PHA_K1" }, { "Amber", "PHA_K2,PHA_K3,PHA_C1" }, { "Crimson", "PHA_M2,PHA_M3,PHA_M4" },
-                            { "Jade", "PHA_R1,PHA_R2,PHA_R3" }, { "Violet", "PHA_S5,PHA_W1,PHA_P1" } };
+                            { "Jade", "PHA_R1,PHA_R2,PHA_R3" }, { "Violet", "PHA_S5,PHA_W1,PHA_P1" },
+                            { "Silver", "PHA_Vardusk,PHA_Thessryn,PHA_Ossuvar,PHA_Aubrin" } };
         for (int r = 0; r < roads.GetLength(0); r++)
         {
             string home = "PHA_Gate" + roads[r, 0], stop = home;
             Check.True(Parent(bodies[home]) == "PHA_Ignavar", home + " hangs at Ignavar");
             List<string> stars = new List<string>();
-            for (int i = 0; i < 3; i++) { stop = Partner(bodies, stop); stars.Add(Parent(bodies[stop])); }
+            for (int i = 0; i < roads[r, 1].Split(',').Length; i++) { stop = Partner(bodies, stop); stars.Add(Parent(bodies[stop])); }
             Check.True(string.Join(",", stars.ToArray()) == roads[r, 1], home + " visits " + string.Join(",", stars.ToArray()));
             Check.True(Partner(bodies, stop) == home, home + " road comes home");
         }

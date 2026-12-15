@@ -48,7 +48,7 @@ public static class StellarEffectsTests
         foreach (Effect e in Effects()) found.Add(e.Type + " " + e.Body);
         found.Sort(StringComparer.Ordinal);
         string expected = "AURORA PHA_Aldwen,AURORA PHA_Quillara,BLACKHOLE PHA_X1,BLACKHOLE PhoenixA,EVAPORATION PHA_Ixmeru,"
-                        + "EVAPORATION PHA_Skeldrin,NEBULA PHA_G1,NEBULA PHA_V1,NEBULA PHA_W1,NEUTRONSTAR PHA_P1";
+                        + "EVAPORATION PHA_Skeldrin,EVAPORATION PHA_Thessryn,NEBULA PHA_G1,NEBULA PHA_V1,NEBULA PHA_W1,NEUTRONSTAR PHA_P1";
         Check.True(string.Join(",", found.ToArray()) == expected, "effects are " + string.Join(",", found.ToArray()));
     }
 

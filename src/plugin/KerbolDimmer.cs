@@ -25,22 +25,44 @@ namespace PhoenixSky
         readonly List<Scattered> scattered = new List<Scattered>();
         readonly Dictionary<SunFlare, float> stock = new Dictionary<SunFlare, float>();
         float nextScan;
+        int scans;
+        GameScenes scene = GameScenes.LOADING;
         bool reported;
 
         public void Apply(Camera cam, CelestialBody kerbol, float keep)
         {
+            if (HighLogic.LoadedScene != scene)
+            {
+                scene = HighLogic.LoadedScene;
+                scans = 0;
+                nextScan = 0;
+            }
             if (Time.realtimeSinceStartup >= nextScan)
             {
+                // Scatterer's hang on the camera: quick to look for, and in a well modded game half a minute in coming.
+                // Finding the game's own walks through everything it has loaded, which there is a hitch: often while a
+                // scene settles, then every half minute.
                 nextScan = Time.realtimeSinceStartup + 2f;
-                Scan(cam, kerbol);
+                FindScatterers(cam, kerbol);
+                if (scans < 5 || scans % 15 == 0) FindStock(kerbol);
+                scans++;
+                Report(kerbol);
             }
             foreach (Scattered s in scattered) Dim(s, keep);
             foreach (KeyValuePair<SunFlare, float> f in stock)
                 if (f.Key != null) f.Key.brightnessMultiplier = f.Value * keep;
         }
 
+        // Every flare as it was found, for when nothing will look after them any more.
+        public void Restore()
+        {
+            foreach (Scattered s in scattered) Dim(s, 1f);
+            foreach (KeyValuePair<SunFlare, float> f in stock)
+                if (f.Key != null) f.Key.brightnessMultiplier = f.Value;
+        }
+
         // flares come and go with the scene: look now and then
-        void Scan(Camera cam, CelestialBody kerbol)
+        void FindScatterers(Camera cam, CelestialBody kerbol)
         {
             scattered.RemoveAll(s => s.Flare == null);
             Camera scaled = ScaledCamera.Instance != null ? ScaledCamera.Instance.cam : cam;
@@ -52,6 +74,10 @@ namespace PhoenixSky
                 if (source == null || material == null || source.GetValue(c) as CelestialBody != kerbol) continue;
                 scattered.Add(new Scattered { Flare = c, Material = material, Object = type.GetField("sunflareGameObject", Any) });
             }
+        }
+
+        void FindStock(CelestialBody kerbol)
+        {
             List<SunFlare> gone = new List<SunFlare>();
             foreach (SunFlare f in stock.Keys) if (f == null) gone.Add(f);
             foreach (SunFlare f in gone) stock.Remove(f);
@@ -62,12 +88,14 @@ namespace PhoenixSky
                 SunFlare f = found as SunFlare;
                 if (f != null && f.gameObject.activeInHierarchy && f.sun == kerbol && !stock.ContainsKey(f)) stock[f] = f.brightnessMultiplier;
             }
-            if (!reported && (scattered.Count > 0 || stock.Count > 0))
-            {
-                reported = true;
-                Debug.Log("[PhoenixSky] dimming " + kerbol.bodyName + "'s flare with distance: " + scattered.Count
-                          + " Scatterer, " + stock.Count + " stock");
-            }
+        }
+
+        void Report(CelestialBody kerbol)
+        {
+            if (reported || (scattered.Count == 0 && stock.Count == 0)) return;
+            reported = true;
+            Debug.Log("[PhoenixSky] dimming " + kerbol.bodyName + "'s flare with distance: " + scattered.Count + " Scatterer, "
+                      + stock.Count + " stock");
         }
 
         static void Dim(Scattered s, float keep)

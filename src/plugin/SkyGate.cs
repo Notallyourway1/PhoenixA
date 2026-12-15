@@ -46,6 +46,42 @@ namespace PhoenixSky
             return Math.Min(1, Math.Max(distance - 1.05 * lens, nearest) / distance);
         }
 
+        // Singularity has one size for every lens's cube map, 2048 pixels, which adds up to gigabytes with many of them.
+        // How big they should be on this computer, by the lensQuality setting (0: leave them alone). The memory figures
+        // are in MB, as Unity reports them: a 6 GB card says a little over 6000.
+        public static int LensMapSize(string quality, int graphicsMemory, int systemMemory)
+        {
+            switch ((quality ?? "").Trim().ToLowerInvariant())
+            {
+                case "high": return 0;
+                case "medium": return 1024;
+                case "low": return 512;
+            }
+            if (graphicsMemory <= 0 || systemMemory <= 0) return 0;
+            if (graphicsMemory < 5000 || systemMemory < 11000) return 512;
+            return graphicsMemory < 11000 ? 1024 : 0;
+        }
+
+        // Singularity gives every lens a cube map of over 100 MB of video memory the moment a scene loads, and draws into
+        // it only while the lens is more than a pixel across. How many pixels that is, by Singularity's own formula
+        // (the lens's radius and its distance in the same units, the field of view in degrees):
+        public static double LensPixels(double radius, double distance, double screenHeight, double fieldOfView)
+        {
+            return distance > 0 ? radius / distance * 57.29578 * screenHeight / fieldOfView : double.MaxValue;
+        }
+
+        // woken well before Singularity wants it, and not let go again until it is well under that
+        public static bool LensNear(double pixels, bool wasNear) { return pixels > (wasNear ? 0.25 : 0.5); }
+
+        // A lens needs its own map while it is near, and so does the one a near lens shows the inside of
+        // (looksInto[i]: which lens that is, or -1).
+        public static void MapsWanted(bool[] near, int[] looksInto, bool[] wanted)
+        {
+            for (int i = 0; i < near.Length; i++) wanted[i] = near[i];
+            for (int i = 0; i < near.Length; i++)
+                if (near[i] && looksInto[i] >= 0) wanted[looksInto[i]] = true;
+        }
+
         // The beacon fades as the mouth grows big enough to have a shape, and is not shown from another system:
         // angle is the window's angular radius, distance in metres.
         public static double BeaconShows(double angle, double distance)

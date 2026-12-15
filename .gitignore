@@ -3,6 +3,11 @@ unity/Library/
 unity/Logs/
 unity/Temp/
 unity/obj/
+unity/Assets/Editor/Plugin/
+unity/Assets/Editor/Plugin.meta
+unity/Assets/Bundles/Stars/
+unity/Assets/Bundles/Stars.meta
+unity/Assets/Bundles/*.meta
 *.log
 
 # made by the game on first load

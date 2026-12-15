@@ -92,13 +92,15 @@ namespace PhoenixTex
             if (args.Length > 1)
             {
                 string cfg = Path.Combine(args[1], "Planets.cfg");
-                File.WriteAllText(cfg, Systems.Config().Replace("\r\n", "\n"), new System.Text.UTF8Encoding(false));
+                File.WriteAllText(cfg, Systems.Config(dir).Replace("\r\n", "\n"), new System.Text.UTF8Encoding(false));
                 Console.WriteLine("config " + cfg);
                 foreach (KeyValuePair<string, string> mod in ModConfigs.All())
                 {
                     File.WriteAllText(Path.Combine(args[1], mod.Key), mod.Value, new System.Text.UTF8Encoding(false));
                     Console.WriteLine("config " + mod.Key);
                 }
+                File.WriteAllText(Path.Combine(args[1], "HomeSwitch.cfg"), Home.Config(dir), new System.Text.UTF8Encoding(false));
+                Console.WriteLine("config HomeSwitch.cfg");
                 File.WriteAllText(Path.Combine(args[1], "Scatters.cfg"), Scatters.Config(), new System.Text.UTF8Encoding(false));
                 Console.WriteLine("config Scatters.cfg");
                 string parallax = Path.Combine(args[1], "Parallax.cfg");

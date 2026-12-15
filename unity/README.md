@@ -45,3 +45,22 @@ The log line `[PhoenixSky] found N ScaledDecorator prefab(s)` shows they were fo
 
 ## Removing it
 Delete `GameData\PhoenixA\ScaledDecorator`.
+
+## The star shader
+`Assets/Shaders/PhoenixStar.shader` draws a star's face and corona per pixel. A compiled shader works on one system
+only, so there is a bundle for each: `GameData\PhoenixA\Shaders\phoenixa-stars-{windows,macosx,linux}.shaderbundle`.
+```powershell
+.\unity\build-stars.ps1
+```
+```powershell
+.\unity\build-stars.ps1 -Picture stars.png -Poses 'yellow:Yul:10:3','red:Rho:12:45:0.9'
+```
+The first builds and installs the bundles, the second only draws pictures (`kind:name:seconds:radiiAway[:flare]`)
+with the shader and the plugin's own code, so it can be looked at without the game. **Building the macOS and Linux
+bundles needs that Unity's "Mac Build Support" and "Linux Build Support"**; without them they are skipped, and any
+older bundle for them is left in place, so build on a Unity that has both after changing the shader. The pack ships all
+three (the tests ask for them), and the plugin loads the one for the system it runs on. Where there is none, or it
+cannot run, the plugin draws the stars with its own geometry (`SkySurface`, `SkyActivity`, `SkyCorona`).
+
+The shader has not been seen in game yet, on any system. If it looks wrong there, set `starShaders = false` in
+`Configs\Sky.cfg`.

@@ -216,6 +216,43 @@ namespace PhoenixSky
             return (float)Clamp01(0.85 * Smooth(0.34, 0.76, cloud) + 0.4 * thread);
         }
 
+        // A tongue of gas seen side on: ragged and broken along u (which repeats), fading out across v.
+        public static float Trail(float u, float v)
+        {
+            double across = v * 2 - 1;
+            double warp = SkyNoise.Torus(u, v * 0.5, 5, 2, 2) - 0.5;
+            double cloud = SkyNoise.Torus(u + 0.12 * warp, v * 0.5 + 0.25, 6, 4, 4);
+            double thread = Ridge(SkyNoise.Torus(u, v * 0.5 + 0.12 * warp, 5, 14, 3), 3);
+            double side = Math.Max(0, 1 - across * across);
+            return (float)Clamp01((0.95 * Smooth(0.38, 0.80, cloud) + 0.3 * thread) * side * side);
+        }
+
+        // A ragged cloud: no two of its edges alike, and nothing at the corners.
+        public static float Puff(float u, float v)
+        {
+            double x = u * 2 - 1, y = v * 2 - 1, r = Math.Sqrt(x * x + y * y);
+            if (r >= 1) return 0;
+            double a = SkyNoise.Fbm(u * 4 + 3.1, v * 4 + 7.7, 3) - 0.5, b = SkyNoise.Fbm(u * 4 + 11.3, v * 4 + 2.9, 3) - 0.5;
+            double cloud = SkyNoise.Fbm(u * 6 + 3 * a, v * 6 + 3 * b, 4);
+            double shape = 1 - Smooth(0.2, 0.95, r + 1.1 * a);
+            return (float)Clamp01(shape * Smooth(0.22, 0.72, cloud) * (1 - Smooth(0.75, 1.0, r)));
+        }
+
+        // The fine uneven rays a dazzling point throws in the eye and in a lens.
+        public static float Burst(float u, float v)
+        {
+            double x = u * 2 - 1, y = v * 2 - 1, r = Math.Sqrt(x * x + y * y);
+            if (r >= 0.99) return 0;
+            double turn = Math.Atan2(y, x) / (2 * Math.PI) + 0.5;
+            if (turn >= 1) turn -= 1;
+            double fine = Smooth(0.46, 0.84, SkyNoise.Loop(3.3, turn, 90, 2));
+            double broad = SkyNoise.Loop(9.1, turn, 17, 2);
+            double length = 0.25 + 0.95 * SkyNoise.Loop(5.7, turn, 37, 1);
+            double ray = fine * (0.3 + 0.7 * broad) * Math.Pow(Math.Max(0, 1 - r / length), 1.3);
+            double heart = 0.55 * Math.Exp(-r * r * 55);
+            return (float)Clamp01((ray + heart) * (1 - Smooth(0.8, 0.99, r)));
+        }
+
         // a star among thousands: a firm little core with a faint skirt, so a few pixels read as a point of light
         public static float Point(float u, float v)
         {

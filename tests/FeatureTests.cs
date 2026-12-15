@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using PhoenixTex;
 
@@ -65,7 +65,7 @@ public static class UniqueWorldTests
                 }
             Check.True(dry > all / 40 && dry < all * 95 / 100, p.Name + " has both land and sea: land " + (100.0 * dry / all) + " percent");
         }
-        Check.True(taken.Count == 8, "eight living worlds, got " + taken.Count);
+        Check.True(taken.Count == 9, "nine living worlds, got " + taken.Count);
     }
 
     public static void EveryGiantHasSomethingOfItsOwn()

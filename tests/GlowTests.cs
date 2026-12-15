@@ -18,6 +18,46 @@ public static class CoronaShapeTests
         return m;
     }
 
+    // Gas thrown off a star leaves in ragged arcs. As even circles the shells looked drawn on with compasses.
+    public static void TheShellsAStarThrowsOffAreRaggedArcsNotCircles()
+    {
+        foreach (string kind in new[] { "variable", "ember", "carbon" })
+        {
+            GlowStyle s = GlowStyles.For(kind, "PHA_" + kind);
+            int seen = 0;
+            foreach (double seconds in new[] { 3.0, 9.0, 31.0, 44.0 })
+            {
+                // with the two skins left out, what is left in the second mesh is the shells; a faded one is not drawn
+                RecordingMesh[] m = { new RecordingMesh(), new RecordingMesh(), new RecordingMesh() };
+                SkyCorona.Draw(m[0], m[1], m[2], Centre, Right, Up, Radius, s, Tint, seconds, 1f, false);
+                int round = SkyCorona.Around + 1;
+                const int rows = 5;
+                Check.True(m[1].Positions.Count % (round * rows) == 0, kind + " shells are five rows wide");
+                for (int first = 0; first < m[1].Positions.Count; first += round * rows)
+                {
+                    seen++;
+                    double near = 1e30, far = 0, dim = 1, bright = 0;
+                    for (int a = 0; a < round; a++)
+                    {
+                        int crest = first + a * rows + rows / 2;
+                        double r = (m[1].Positions[crest] - Centre).Length;
+                        near = Math.Min(near, r);
+                        far = Math.Max(far, r);
+                        dim = Math.Min(dim, m[1].Colours[crest].a);
+                        bright = Math.Max(bright, m[1].Colours[crest].a);
+                    }
+                    Check.True(far > near * 1.04, kind + " shell is a circle: " + near / Radius + " to " + far / Radius + " radii");
+                    Check.True(dim < 0.35 * bright, kind + " shell is as bright all the way round");
+                    // it closes on itself: no break where the ring begins and ends
+                    int start = first + rows / 2, end = first + SkyCorona.Around * rows + rows / 2;
+                    Check.True((m[1].Positions[start] - m[1].Positions[end]).Length < Radius * 1e-6, kind + " shell has a step in it");
+                    Check.Near(m[1].Colours[start].a, m[1].Colours[end].a, 1e-4);
+                }
+            }
+            Check.True(seen > 1, kind + " throws off shells: " + seen + " seen");
+        }
+    }
+
     public static void EveryKindDrawsACoronaThatStaysWithinItsReach()
     {
         foreach (string kind in Kinds)
@@ -338,5 +378,22 @@ public static class LensFlareTests
         Check.True(edge > 0.3 && edge < 0.7, "half behind the edge: " + edge);
         Check.True(SkyFlare.Uncovered(0.0, 0.00001, 0.01) > 0.99, "a speck cannot hide a star");
         Check.Near(SkyFlare.Uncovered(1.0, 0, 0.01), 1, 1e-9);
+    }
+
+    public static void OnlyFlaresThatCouldShowAreLookedPastEveryBody()
+    {
+        // brightest first with nothing in the way: the second is hidden and the third half hidden
+        double[] open = { 0.9, 0.8, 0.7, 0.5, 0.4, 0.1, 0.05 };
+        double[] past = { 1.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0 };
+        List<int> asked = new List<int>();
+        int[] which = new int[3];
+        double[] strengths = new double[3];
+        int shown = SkyFlare.Brightest(open, i => { asked.Add(i); return past[i]; }, 0.02, which, strengths);
+        Check.True(shown == 3, "shown " + shown);
+        Check.True(which[0] == 0 && which[1] == 3 && which[2] == 4, "which " + which[0] + which[1] + which[2]);
+        Check.Near(strengths[2], 0.4, 1e-12);
+        Check.True(asked.Count == 5, "looked past everything " + asked.Count + " times");       // never for 0.1 and 0.05
+        // one that is all but hidden is not drawn
+        Check.True(SkyFlare.Brightest(new double[] { 0.5 }, i => 0.01, 0.02, which, strengths) == 0, "drew a hidden flare");
     }
 }

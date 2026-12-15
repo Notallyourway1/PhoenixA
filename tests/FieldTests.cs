@@ -86,7 +86,7 @@ public static class FarGalaxyTests
     static void Draw(float strength, out RecordingMesh smooth, out RecordingMesh art, out RecordingMesh sparks)
     {
         SkyShapes shapes = new SkyShapes(new SkyLook());
-        shapes.Galaxy(Layers(out smooth, out art, out sparks), new Vec3d(0, 0, 3e20), new Vec3d(0, 1, 0), new Vec3d(1, 0, 0), strength);
+        shapes.Galaxy(Layers(out smooth, out art, out sparks), new Vec3d(0, 0, 3e20), strength);
     }
 
     public static void ItHasStructureClustersAndCompanions()
@@ -111,7 +111,7 @@ public static class FarGalaxyTests
     public static void AGalaxyDrawnWithoutTheNewLayersStillWorks()
     {
         RecordingMesh smooth = new RecordingMesh();
-        new SkyShapes(new SkyLook()).Galaxy(new SkyLayers { Halo = smooth }, new Vec3d(0, 0, 3e20), new Vec3d(0, 1, 0), new Vec3d(1, 0, 0), 1f);
+        new SkyShapes(new SkyLook()).Galaxy(new SkyLayers { Halo = smooth }, new Vec3d(0, 0, 3e20), 1f);
         Check.True(smooth.Quads.Count >= 3, "soft light");
     }
 }
@@ -150,8 +150,7 @@ public static class GalaxyApproachTests
     {
         RecordingMesh halo = new RecordingMesh(), art = new RecordingMesh(), sparks = new RecordingMesh();
         Vec3d hole = new Vec3d(0, 0, drawn);
-        new SkyShapes(new SkyLook()).Galaxy(new SkyLayers { Halo = halo, GalaxyArt = art, Sparks = sparks }, hole, new Vec3d(0, 1, 0),
-                                            new Vec3d(1, 0, 0), 1f);
+        new SkyShapes(new SkyLook()).Galaxy(new SkyLayers { Halo = halo, GalaxyArt = art, Sparks = sparks }, hole, 1f);
         double widest = 0;
         foreach (RecordingMesh m in new[] { halo, art, sparks })
             foreach (Vec3d p in m.Positions) widest = Math.Max(widest, (p - hole).Length / drawn);
@@ -171,7 +170,7 @@ public static class GalaxyApproachTests
     {
         RecordingMesh halo = new RecordingMesh();
         Vec3d hole = new Vec3d(0, 0, 3e20);
-        new SkyShapes(new SkyLook()).Galaxy(new SkyLayers { Halo = halo }, hole, new Vec3d(0, 1, 0), new Vec3d(1, 0, 0), 1f);
+        new SkyShapes(new SkyLook()).Galaxy(new SkyLayers { Halo = halo }, hole, 1f);
         double widest = 0;
         foreach (Vec3d p in halo.Positions) widest = Math.Max(widest, (p - hole).Length);
         // the corner of a quad 0.72 by 1 of the configured radius

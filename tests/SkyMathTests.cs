@@ -133,6 +133,18 @@ public static class SkyMathTests
         Check.True(SkyMath.NeedsStandIn(Physical, enclosing, 3e12), "from Kerbin");
     }
 
+    // The map's camera goes as near to a body as twice its radius, and a craft nearer still. Switched off any sooner than
+    // the horizon, the jets, the dust, the stars and the gates (and the hole, where the stand-in draws it) would all
+    // vanish at once on the way in.
+    public static void TheSkyIsThereAsCloseAsAnyCameraGets()
+    {
+        const double Rs = 2.954e13;
+        Check.True(SkyMath.SkyShows(2 * Rs, Rs), "the map's camera, zoomed all the way in");
+        Check.True(SkyMath.SkyShows(1.01 * Rs, Rs), "a craft just outside the horizon");
+        Check.True(!SkyMath.SkyShows(0.5 * Rs, Rs), "not from inside it");
+        Check.True(!SkyMath.SkyShows(double.NaN, Rs), "nor from nowhere");
+    }
+
     public static void SkyFadesOnlyInDaylitAir()
     {
         Check.Near(SkyMath.DayFade(80000, 70000, 1), 1, 1e-9);      // above the air
