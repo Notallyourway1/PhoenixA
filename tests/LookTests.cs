@@ -173,21 +173,25 @@ public static class LookTests
         Check.True(low < 0.15 && high > 0.85, "surges from " + low + " to " + high);
         Check.True(moved > 0.3, "the surges stand still: " + moved);
 
-        // the spine's ribbon, seen from the side: its middle strays from the straight line a plain jet would take
+        // the spine's ribbon, seen from the side: its middle strays from the line the jet itself takes, bends and all, but
+        // never out of the jet
         Vec3d hole = new Vec3d(0, 0, 3e16);
+        SkyLook look = new SkyLook();
         RecordingMesh core = DrawJets(5, hole)[10];
         double farthest = 0;
+        int looked = 0;
         for (int i = 2 * 20; i + 1 < 2 * 100; i += 2)
         {
             Vec3d middle = (core.Positions[i] + core.Positions[i + 1]) * 0.5 - hole;
             double up = Vec3d.Dot(middle, Axis);
             if (up <= 0) continue;
-            double width = SkyMath.JetHalfWidth(up, SkyShapes.DiskInnerRadii * 2.954e13, 0.018, 2.954e17);
-            double straight = 0.035 * up * Math.Sin(2 * Math.PI * 0.9 * up / 4.011e19);      // the jet's own gentle bend
-            Vec3d off = middle - Axis * up - Side * straight;
-            farthest = Math.Max(farthest, off.Length / width);
+            JetSample jet = SkyMath.JetAt(Axis, Side, SkyShapes.DiskInnerRadii * look.HorizonRadius, look.NorthJet, up,
+                                          look.Opening, look.Wobble, look.Collimation);
+            farthest = Math.Max(farthest, (middle - jet.Offset).Length / jet.HalfWidth);
+            looked++;
         }
-        Check.True(farthest > 0.2 && farthest < 0.6, "the spine is " + farthest + " half-widths off the line");
+        Check.True(looked > 60, "only " + looked + " points of the spine to look at");
+        Check.True(farthest > 0.2 && farthest < 0.7, "the spine is " + farthest + " half-widths off the jet's line");
     }
 
     // the jet's sheath: its walls shine more than its middle, as in the real jets that have been resolved

@@ -2,7 +2,7 @@ using System;
 
 // What makes a star look alive, on top of its face and corona: the light spilling over its edge, the jagged fringe
 // there, a bright network creeping across the face, arches of gas over its spot groups, sudden flares, a magnetar's
-// field and beams, and the gas that passes between close pairs. Engine-free like SkyShapes.
+// field and beams, and the front where the winds of a close pair meet. Engine-free like SkyShapes.
 // Every centre is measured from the camera; every strength is 0..1.
 namespace PhoenixSky
 {
@@ -34,10 +34,15 @@ namespace PhoenixSky
 
         // ---- the light over the edge ----
         // on the face, from the middle of the disk to the horizon; then outwards from it, in radii. The hotter the
-        // star the more its middle burns out; the edge stays gentle, or it reads as a line drawn round a ball.
+        // star the brighter its middle, short of plain white: that would wipe out its grain. The edge stays gentle,
+        // or it reads as a line drawn round a ball.
         static readonly double[] CapShares = { 0, 0.30, 0.55, 0.76, 0.90, 1 };
         static readonly double[] CapHeat = { 0.42, 0.34, 0.20, 0.08, 0.02, 0 };
         static readonly double[] CapLight = { 0.015, 0.018, 0.028, 0.06, 0.13, 0.27 };
+        const int CapPieces = 4;                       // from each of these to the next: a single flat piece would dip into the ball
+        static readonly int CapRows = (CapShares.Length - 1) * CapPieces + 1;
+        static readonly double[] CapUp = new double[CapRows], CapOut = new double[CapRows], CapShine = new double[CapRows];     // the same all round a row
+        static readonly Rgba[] CapTone = new Rgba[CapRows];
         static readonly double[] HaloOut = { 0.02, 0.06, 0.14, 0.30, 0.62, 1.2 };
         static readonly double[] HaloLight = { 0.29, 0.22, 0.14, 0.072, 0.026, 0 };
 
@@ -51,9 +56,17 @@ namespace PhoenixSky
             // from very close the glow would be a fog round the camera: it thins away
             double light = strength * s.Bloom * (0.25 + 0.75 * SkyShapes.Smooth(1.05, 2.2, centre.Length / radius));
             double reach = 0.55 + 0.45 * s.Bloom;
-            int rows = CapShares.Length + HaloOut.Length, first = -1, previous = -1;
+            int rows = CapRows + HaloOut.Length, first = -1, previous = -1;
             double horizon = Math.Acos(cos);
             Vec3d middle = centre + toEye * (size * cos);
+            for (int r = 0; r < CapRows; r++)
+            {
+                double share = Between(CapShares, r), theta = share * horizon;
+                CapUp[r] = size * Math.Cos(theta);
+                CapOut[r] = size * Math.Sin(theta);
+                CapShine[r] = light * (Between(CapLight, r) + 0.9 * Between(CapHeat, r) * s.Heat * s.Heat);
+                CapTone[r] = Rgba.Lerp(colour, White, (float)(0.25 + 0.35 * s.Heat * (1 - share)));
+            }
             for (int i = 0; i <= Around; i++)
             {
                 double turn = (double)i / Around, angle = 2 * Math.PI * turn;
@@ -64,16 +77,15 @@ namespace PhoenixSky
                     Vec3d at;
                     double alpha;
                     Rgba tone;
-                    if (r < CapShares.Length)
+                    if (r < CapRows)
                     {
-                        double theta = CapShares[r] * horizon;
-                        at = centre + (toEye * Math.Cos(theta) + across * Math.Sin(theta)) * size;
-                        alpha = light * (CapLight[r] + 1.8 * CapHeat[r] * s.Heat * s.Heat);
-                        tone = Rgba.Lerp(colour, White, (float)(0.25 + 0.35 * s.Heat * (1 - CapShares[r])));
+                        at = centre + toEye * CapUp[r] + across * CapOut[r];
+                        alpha = CapShine[r];
+                        tone = CapTone[r];
                     }
                     else
                     {
-                        int k = r - CapShares.Length;
+                        int k = r - CapRows;
                         at = middle + across * (size * sin + radius * HaloOut[k] * reach);
                         alpha = light * HaloLight[k] * restless;
                         tone = Rgba.Lerp(colour, Deep(colour), (float)(0.25 * k));
@@ -86,6 +98,13 @@ namespace PhoenixSky
                     for (int r = 0; r + 1 < rows; r++) mesh.Quad(previous + r, previous + r + 1, first + r, first + r + 1);
                 previous = first;
             }
+        }
+
+        // the value at a row of the cap, CapPieces of them from each of "values" to the next
+        static double Between(double[] values, int row)
+        {
+            int k = Math.Min(row / CapPieces, values.Length - 2);
+            return values[k] + (values[k + 1] - values[k]) * (row / (double)CapPieces - k);
         }
 
         // ---- the fringe: countless short jets of gas standing on the limb, flickering ----
@@ -168,7 +187,8 @@ namespace PhoenixSky
             longitude -= size * (1.5 + 1.1 * k + SkyNoise.Hash(s.Seed, 580 + group * 3 + k));
         }
 
-        // ---- arches of glowing gas from spot to spot, standing clear of the face ----
+        // ---- a fan of fine arcs of glowing gas from spot to spot, standing clear of the face ----
+        // A few thick hoops looked like handles stuck on the star. mesh: a soft dot, whose middle row is a soft-sided line.
         public static void Arches(ISkyMesh mesh, Vec3d centre, Vec3d pole, double radius, GlowStyle s, Rgba colour, double seconds,
                                   float strength)
         {
@@ -177,75 +197,150 @@ namespace PhoenixSky
             if (!(light > 0.01)) return;
             Vec3d east, front;
             SkySurface.Frame(pole, out east, out front);
-            Rgba tone = Rgba.Lerp(Rgba.Lerp(colour, new Rgba(1f, 0.62f, 0.40f, 1f), 0.45f), White, 0.25f);
-            const int Points = 24, PerGroup = 5;
-            for (int g = 0; g < s.Spots; g++)
+            Rgba tone = Rgba.Lerp(Rgba.Lerp(Rgba.Lerp(colour, new Rgba(1f, 0.62f, 0.40f, 1f), 0.45f), White, 0.35f), Red, 0.25f);
+            const int Low = 17, PerGroup = 24;          // the last few reach right over the low ones, and out to either side
+            for (int g = 0; g < SkySurface.SpotGroups(s); g++)
+            {
+                double latitude, longitude, size, toLatitude, toLongitude, toSize;
+                GroupPlace(s, g, 0, seconds, out latitude, out longitude, out size);
+                GroupPlace(s, g, 1, seconds, out toLatitude, out toLongitude, out toSize);
+                Vec3d one = SkySurface.Direction(pole, east, front, latitude, longitude), two = SkySurface.Direction(pole, east, front, toLatitude, toLongitude);
+                Vec3d middle = (one + two).Normalized, chord = two - one, across = Vec3d.Cross(middle, chord).Normalized;
+                double apart = chord.Length;
+                if (!(apart > 0)) continue;
+                // (between spots far apart, as on a swollen cool star, arcs as fine as those between near ones were rings of wire: there they are broader, and fainter)
+                double stout = Math.Max(1, apart / 0.17);
                 for (int n = 0; n < PerGroup; n++)
                 {
-                    double latitude, longitude, size, toLatitude, toLongitude, toSize;
-                    int k = 1 + n % 2, id = g * PerGroup + n;
-                    GroupPlace(s, g, 0, seconds, out latitude, out longitude, out size);
-                    GroupPlace(s, g, k, seconds, out toLatitude, out toLongitude, out toSize);
-                    double jitter = size * 1.3;
-                    Vec3d from = SkySurface.Direction(pole, east, front, latitude + jitter * (SkyNoise.Hash(s.Seed, 900 + id) - 0.5),
-                                                      longitude + jitter * (SkyNoise.Hash(s.Seed, 940 + id) - 0.5));
-                    Vec3d to = SkySurface.Direction(pole, east, front, toLatitude + jitter * (SkyNoise.Hash(s.Seed, 980 + id) - 0.5),
-                                                    toLongitude + jitter * (SkyNoise.Hash(s.Seed, 1020 + id) - 0.5));
-                    // each arch rises, stands and fails in its own time
-                    double life = Frac(seconds / (15 + 14 * SkyNoise.Hash(s.Seed, 1060 + id)) + SkyNoise.Hash(s.Seed, 1100 + id));
-                    double swell = Math.Sqrt(Math.Sin(Math.PI * life));
-                    double height = (0.025 + 0.12 * SkyNoise.Hash(s.Seed, 1140 + id)) * (0.55 + 0.45 * swell)
-                                    * (1 + 0.12 * Math.Sin(seconds * 0.4 + id));
-                    // a soft broad glow first, then the bright thread inside it
-                    for (int skin = 0; skin < 2; skin++)
+                    int id = g * PerGroup + n;
+                    bool high = n >= Low, veil = !high && n % 3 == 1;            // every third is a broad faint one: gas for the fine ones to run in
+                    double[] arcHigh = high ? HighArcHigh : ArcHigh, arcAlong = high ? HighArcAlong : ArcAlong;
+                    int arcPoints = arcHigh.Length;
+                    double own = SkyNoise.Hash(s.Seed, 900 + id), more = SkyNoise.Hash(s.Seed, 1200 + id), third = SkyNoise.Hash(s.Seed, 1500 + id);
+                    // how far to one side of the line between the spots it stands: -1..1
+                    double off = high ? 2 * own - 1 : (n + 0.5 + 0.8 * (own - 0.5)) / Low * 2 - 1;
+                    double longer = high ? 1.5 + 0.9 * more : 1, length = apart * longer;
+                    Vec3d from = one + across * (off * size * 0.95) - chord * ((longer - 1) * 0.42 + 0.10 * (more - 0.5));
+                    Vec3d to = two + across * (off * size * 0.85) + chord * ((longer - 1) * 0.42 + 0.10 * (third - 0.5));
+                    double bulge = off * length * 0.55, height = length * (0.42 + 0.22 * more) * (1 - 0.40 * off * off);
+                    // each brightens and fades in its own time; the shape itself stands
+                    double life = Frac(seconds / (11 + 13 * third) + own), swell = Math.Sqrt(Math.Max(0, Math.Sin(Math.PI * life)));
+                    double shown = light * (high ? 0.13 : veil ? 0.14 : 0.27) / Math.Sqrt(stout) * swell * (1 - 0.35 * Math.Abs(off));
+                    double broad = (high ? 2.6 : veil ? 6 : 1.2) * stout, room = 0.03 + 1.2 * Math.Max(0.5 * (to - from).Length, Math.Sqrt(bulge * bulge + height * height));
+                    if (Behind(centre + (from + to) * (0.5 * radius), centre, radius, radius * room))
                     {
-                        Vec3d previousAt = new Vec3d();
-                        int previous = -1;
-                        double lastShows = 0;
-                        for (int i = 0; i < Points; i++)
-                        {
-                            double q = (double)i / (Points - 1), arch = Math.Sin(Math.PI * q);
-                            Vec3d direction = (from * (1 - q) + to * q).Normalized;
-                            Vec3d at = centre + direction * (radius * (1.004 + height * arch));
-                            Vec3d next = centre + (from * (1 - q - 0.04) + to * (q + 0.04)).Normalized
-                                         * (radius * (1.004 + height * Math.Sin(Math.PI * Math.Min(1, q + 0.04))));
-                            double shows = SkyWind.Shows(at, centre, radius, 1);
-                            // the glow draws in at the feet, and all along a low arch, or it would sink into the star
-                            double broad = Math.Min((0.0050 + 0.0055 * arch) * (skin == 0 ? 1.2 + 2.2 * arch : 1), 0.013 + height * arch);
-                            double half = Math.Min(radius * broad, (skin == 0 ? 0.014 : 0.006) * at.Length);
-                            Vec3d side = SkyMath.RibbonSide(at, i + 1 < Points ? next - at : at - previousAt) * half;
-                            previousAt = at;
-                            double bright = 0.35 + 1.0 * SkyNoise.Value(q * 7 - seconds * 0.9, id + 0.5);
-                            Rgba c = With(skin == 0 ? Rgba.Lerp(tone, Red, 0.35f) : Rgba.Lerp(tone, White, 0.3f),
-                                          light * (skin == 0 ? 0.20 : 0.60) * swell * bright * shows);
-                            int index = mesh.Add(at - side, 0f, 0.5f, c);
-                            mesh.Add(at + side, 1f, 0.5f, c);
-                            // a piece with nothing to show still costs the graphics card
-                            if (previous >= 0 && (shows > 0 || lastShows > 0)) mesh.Quad(previous, previous + 1, index, index + 1);
-                            previous = index;
-                            lastShows = shows;
-                        }
+                        // it keeps its places, so that each arc can be followed from one frame to the next
+                        for (int i = 0; i < 2 * arcPoints; i++) mesh.Add(centre + middle * (radius * 1.002), 0f, 0.5f, With(tone, 0));
+                        continue;
+                    }
+                    int previous = -1;
+                    double lastShows = 0;
+                    Vec3d before = new Vec3d(), here = Fan(from, to, across, bulge, height, arcHigh[0], arcAlong[0]);
+                    for (int i = 0; i < arcPoints; i++)
+                    {
+                        int after = Math.Min(i + 1, arcPoints - 1);
+                        double q = (double)i / (arcPoints - 1), arch = arcHigh[i];
+                        Vec3d at = centre + here * radius, next = Fan(from, to, across, bulge, height, arcHigh[after], arcAlong[after]);
+                        double shows = SkyWind.Shows(at, centre, radius, 1);
+                        // (no broader than it stands high, or its lower side would sink into the face and be cut off there)
+                        double fine = radius * Math.Min((0.0024 + 0.0036 * arch) * broad, here.Length - 0.994);
+                        // finer than the screen can show, it is drawn wider and fainter instead: or it would glitter
+                        double half = Math.Max(fine, 0.0010 * at.Length);
+                        Vec3d side = SkyMath.RibbonSide(at, i + 1 < arcPoints ? next - here : here - before) * half;
+                        before = here;
+                        here = next;
+                        // Much the same light all along it, and the gas runs along it in clots. (With feet far brighter than the rest, all that was seen of
+                        // it on a bright face was a stroke like a scratch. Its very ends fade away: over a dark spot they were straight cuts.)
+                        double bright = (0.55 + 0.40 * (1 - arch) * (1 - arch) + 0.80 * SkyNoise.Value(q * 5 - seconds * 0.6, id + 0.5) * arch) * fine / half
+                                        * SkyShapes.Smooth(0, veil ? 0.24 : 0.09, Math.Min(q, 1 - q));
+                        Rgba c = With(Rgba.Lerp(tone, White, (float)(0.45 * (1 - arch))), shown * bright * shows);
+                        int index = mesh.Add(at - side, 0f, 0.5f, c);
+                        mesh.Add(at + side, 1f, 0.5f, c);
+                        // a piece with nothing to show still costs the graphics card
+                        if (previous >= 0 && (shows > 0 || lastShows > 0)) mesh.Quad(previous, previous + 1, index, index + 1);
+                        previous = index;
+                        lastShows = shows;
                     }
                 }
+                // the soft glow they stand in
+                Vec3d above = centre + middle * (radius * (1 + 0.25 * apart));
+                Glow(mesh, above, centre, radius, pole, Math.Min(radius * apart * 0.95, 0.10 * above.Length), With(tone, light * 0.20 * SkyWind.Shows(above, centre, radius, 1)));
+            }
+        }
+
+        // What lies on the star's face but faces the camera sinks into the ball with one of its sides, and is cut off there along a hard edge. Drawn only so
+        // much of the way to it instead, and smaller by as much, it looks the same and lies before all of the star. size: half its breadth.
+        static double Before(Vec3d at, double size, Vec3d centre, double radius)
+        {
+            return Math.Max(0, Math.Min(1, (centre.Length - 1.01 * radius) / Math.Sqrt(at.Length * at.Length + 2 * size * size)));
+        }
+
+        // a soft round glow over a place on the star, before all of it
+        internal static void Glow(ISkyMesh mesh, Vec3d at, Vec3d centre, double radius, Vec3d pole, double size, Rgba c)
+        {
+            Vec3d right, up;
+            SkyShapes.Facing(at, pole, out right, out up);
+            double nearer = Before(at, size, centre, radius);
+            if (nearer > 0) SkyShapes.Billboard(mesh, at * nearer, right * (size * nearer), up * (size * nearer), c);
+        }
+
+        // the points of one arc: how high each stands (0..1) and how far along it is. The great ones that reach over the others have more:
+        // they are seen from so near that each piece showed as straight.
+        const int ArcPoints = 21, HighArcPoints = 29;
+        static readonly double[] ArcHigh = ArcShape(true, ArcPoints), ArcAlong = ArcShape(false, ArcPoints);
+        static readonly double[] HighArcHigh = ArcShape(true, HighArcPoints), HighArcAlong = ArcShape(false, HighArcPoints);
+
+        static double[] ArcShape(bool high, int points)
+        {
+            double[] v = new double[points];
+            for (int i = 0; i < points; i++)
+            {
+                double turn = Math.PI * i / (points - 1);
+                v[i] = high ? Math.Sin(turn) : 0.5 - 0.5 * Math.Cos(turn);
+            }
+            return v;
+        }
+
+        // a point of one arc, in the star's radii from its middle
+        static Vec3d Fan(Vec3d from, Vec3d to, Vec3d across, double bulge, double height, double arch, double along)
+        {
+            double back = 1 - along, aside = bulge * arch, x = from.x * back + to.x * along + across.x * aside, y = from.y * back + to.y * along + across.y * aside;
+            double z = from.z * back + to.z * along + across.z * aside, length = Math.Sqrt(x * x + y * y + z * z), high = length > 0 ? (1.002 + height * arch) / length : 0;
+            return new Vec3d(x * high, y * high, z * high);
+        }
+
+        // Whether all within "room" of a place is hidden by the star, so that nothing there needs working out (SkyWind.Shows).
+        static bool Behind(Vec3d at, Vec3d centre, double radius, double room)
+        {
+            double far = at.Length, along = Vec3d.Dot(centre, at) / far;
+            return far - along > room && Vec3d.Cross(centre, at).Length / far + room < 0.88 * radius;
         }
 
         // ---- flares: a spot group suddenly blazes and dies away ----
         public static double FlareEnvelope(GlowStyle s, int group, double seconds)
         {
-            double restless = Math.Max(0.55, Math.Min(1.8, (s.EjectionPeriod > 0 ? s.EjectionPeriod : 30) / 22.0));
-            double period = (18 + 34 * SkyNoise.Hash(s.Seed, 720 + group)) * restless;
-            double t = Frac(seconds / period + SkyNoise.Hash(s.Seed, 740 + group)) * period;      // seconds into it
+            double t = FlareAge(s, group, seconds);
             return t < 0.6 ? t / 0.6 : Math.Exp(-(t - 0.6) / 1.7);
         }
 
-        public static void Flares(ISkyMesh patches, ISkyMesh glows, Vec3d centre, Vec3d pole, double radius, GlowStyle s, Rgba colour,
-                                  double seconds, float strength)
+        // seconds since the group's last flare began
+        static double FlareAge(GlowStyle s, int group, double seconds)
+        {
+            double period = (18 + 34 * SkyNoise.Hash(s.Seed, 720 + group)) * Math.Max(0.55, Math.Min(1.8, s.FlareRest));
+            return Frac(seconds / period + SkyNoise.Hash(s.Seed, 740 + group)) * period;
+        }
+
+        const int RibbonPoints = 26;
+        static readonly Vec3d[] Ribbon = new Vec3d[RibbonPoints];           // where one of its lines runs: the ways out of the star
+
+        // glows: a soft dot, whose middle row is a line with soft sides
+        public static void Flares(ISkyMesh glows, Vec3d centre, Vec3d pole, double radius, GlowStyle s, Rgba colour, double seconds, float strength)
         {
             if (!(strength > 0) || !(radius > 0) || s.Spots <= 0 || s.Surface == SkySurface.None) return;
             Vec3d toEye = centre.Normalized * -1, east, front;
             SkySurface.Frame(pole, out east, out front);
             double horizon = SkySurface.Horizon(radius, centre.Length);
-            for (int g = 0; g < s.Spots; g++)
+            for (int g = 0; g < SkySurface.SpotGroups(s); g++)
             {
                 double burst = FlareEnvelope(s, g, seconds);
                 if (burst < 0.01) continue;
@@ -256,27 +351,67 @@ namespace PhoenixSky
                 burst *= SkyShapes.Smooth(horizon, horizon + 0.2 * (1 - horizon), Vec3d.Dot(middle, toEye));
                 if (!(burst > 0.01)) continue;
                 Rgba hot = Rgba.Lerp(colour, White, 0.75f);
-                // two ragged ribbons either side of the line between the spots, and the light round them
+                double age = FlareAge(s, g, seconds), apart = size * (0.24 + 0.50 * (1 - Math.Exp(-age / 1.7)));
+
+                // two torn ribbons of light on the face, one either side of the line between the spots: they drift apart as the blaze dies, and each
+                // hooks round a spot at one end. Each is a broad soft one with brighter threads straying in it. They lie flat, so away from the middle
+                // of the face they are seen narrower.
+                const int Points = RibbonPoints, Threads = 3, Loops = 11, LoopPoints = 15;
                 for (int side = -1; side <= 1; side += 2)
-                    for (int i = 0; i < 4; i++)
+                {
+                    double own = SkyNoise.Hash(s.Seed, 770 + g * 2 + (side > 0 ? 1 : 0));
+                    for (int k = 0; k <= Threads; k++)
                     {
-                        Vec3d at = SkySurface.Direction(pole, east, front, latitude + side * size * (0.45 + 0.12 * i),
-                                                        longitude + size * (1.8 - i * 0.9));
-                        SkySurface.Patch(patches, centre, radius * 1.002, at, size * 0.42, s.Seed + g * 31 + i + side * 7,
-                                         With(hot, strength * burst * 0.85));
+                        for (int i = 0; i < Points; i++)
+                        {
+                            double q = (double)i / (Points - 1), hook = 0.95 * size * Math.Pow(side > 0 ? q : 1 - q, 5);
+                            double stray = 0.42 * (SkyNoise.Value(q * 5 + own * 40, g + 0.5) - 0.5);
+                            if (k > 0) stray += 0.10 * (k - 2) + 0.24 * (SkyNoise.Value(q * 5 + own * 40 + 9 * k, g + 3.5) - 0.5);
+                            Ribbon[i] = SkySurface.Direction(pole, east, front, latitude + side * (apart + hook) + size * stray, longitude + size * (2.5 - 3.6 * q));
+                        }
+                        for (int i = 0; i < Points; i++)
+                        {
+                            double q = (double)i / (Points - 1);
+                            Vec3d at = centre + Ribbon[i] * (radius * 1.003), view = at.Normalized;
+                            double torn = SkyNoise.Value(q * (k == 0 ? 5 : 7) + own * 23 - age * 0.35, 1.7 * g + side + 2.3 * k);
+                            double shine = strength * burst * Math.Pow(Math.Max(0, Math.Sin(Math.PI * q)), 0.7) * (k == 0 ? 0.28 + 0.40 * torn : 0.06 + 0.60 * torn * torn)
+                                           * SkyWind.Shows(at, centre, radius, 1);
+                            double lies = Math.Abs(Vec3d.Dot(Ribbon[i], view)), runs = Vec3d.Cross((Ribbon[Math.Min(Points - 1, i + 1)] - Ribbon[Math.Max(0, i - 1)]).Normalized, view).Length;
+                            double half = radius * size * (k == 0 ? 0.20 + 0.14 * torn : 0.050 + 0.070 * torn) * Math.Max(0.3, Math.Min(1, lies / Math.Max(1e-3, runs)));
+                            double nearer = Before(at, half, centre, radius);
+                            SkyGas.Line(i, at * nearer, half * nearer, 0.05, With(Rgba.Lerp(hot, White, (float)torn), shine));
+                        }
+                        SkyWind.Ribbon(glows, Points, true);
                     }
+                }
+                // and a row of low loops from one to the other, once it has got going
+                double grown = SkyShapes.Smooth(0.5, 1.6, age);
+                for (int j = 0; j < Loops && grown > 0; j++)
+                {
+                    bool veil = j % 3 == 1;
+                    double x = (j + 0.5 + 0.6 * (SkyNoise.Hash(s.Seed, 800 + g * 13 + j) - 0.5)) / Loops, west = longitude + size * (2.3 - 3.2 * x);
+                    for (int i = 0; i < LoopPoints; i++)
+                    {
+                        double q = (double)i / (LoopPoints - 1);
+                        Vec3d direction = SkySurface.Direction(pole, east, front, latitude + apart * Math.Cos(Math.PI * q), west + size * 0.3 * (q - 0.5));
+                        Vec3d at = centre + direction * (radius * (1.003 + 1.25 * apart * Math.Sin(Math.PI * q)));
+                        double shine = strength * burst * grown * (veil ? 0.30 : 0.32) * (0.55 + 0.9 * SkyNoise.Value(q * 4 - age * 0.8, j * 3.1 + g))
+                                       * SkyShapes.Smooth(0, 0.12, Math.Min(q, 1 - q));
+                        SkyGas.Line(i, at, radius * size * (veil ? 0.15 : 0.065), 0.03, With(hot, shine * SkyWind.Shows(at, centre, radius, 1)));
+                    }
+                    SkyWind.Ribbon(glows, LoopPoints, true);
+                }
                 Vec3d above = centre + middle * (radius * 1.02);
-                Vec3d right, up;
-                SkyShapes.Facing(above, pole, out right, out up);
                 double wide = Math.Min(radius * size * 3.2 * (0.6 + 0.4 * burst), 0.12 * above.Length);
-                SkyShapes.Billboard(glows, above, right * wide, up * wide, With(hot, strength * burst * 0.55));
+                Glow(glows, above, centre, radius, pole, wide, With(hot, strength * burst * 0.55));
             }
         }
 
         // ---- a magnetar: the loops of its field, turning with it, and a beam from each magnetic pole ----
         static readonly double[] Shells = { 7, 15, 32 };
 
-        public static void Magnet(ISkyMesh mesh, Vec3d centre, Vec3d pole, Vec3d meridian, double radius, GlowStyle s, Rgba colour,
+        // gas: fine threads along u; mesh: a soft dot, whose middle row is a soft-sided line
+        public static void Magnet(ISkyMesh gas, ISkyMesh mesh, Vec3d centre, Vec3d pole, Vec3d meridian, double radius, GlowStyle s, Rgba colour,
                                   double seconds, float strength)
         {
             if (!(strength > 0) || !(radius > 0)) return;
@@ -295,6 +430,20 @@ namespace PhoenixSky
                 {
                     double l = Shells[shell], azimuth = 2 * Math.PI * j / Azimuths + 0.45 * shell, reach = Math.Acos(Math.Sqrt(1 / l));
                     Vec3d across = turned1 * Math.Cos(azimuth) + turned2 * Math.Sin(azimuth);
+                    // a sheet of thin gas held along the field, brightest low down where the field is packed close
+                    double own = SkyNoise.Hash(shell * 17 + j, 5);
+                    for (int i = 0; i < Points; i++)
+                    {
+                        double lambda = reach * (2.0 * i / (Points - 1) - 1), c = Math.Cos(lambda), high = l * c * c;
+                        Vec3d at = centre + (across * c + m * Math.Sin(lambda)) * (radius * high);
+                        double clot = SkyNoise.Value(lambda * 5 - seconds * 2.1, j + shell * 11 + 0.5), low = Math.Exp(-(high - 1) / 3.5);
+                        double light = strength * (0.16 + 0.95 * clot * clot) * (0.40 + 1.1 * low) / Math.Sqrt(1 + 0.5 * shell)
+                                       * SkyShapes.Smooth(1.0, 1.6, high) * SkyWind.Shows(at, centre, radius, 1);
+                        SkyWind.Put(i, at, Math.Min(radius * (0.10 + 0.13 * high), 0.03 * at.Length), With(Rgba.Lerp(tone, White, (float)(0.4 * low)), light),
+                                    (float)(lambda * 0.55 * Math.Sqrt(l) + own * 7 - seconds * 0.25));
+                    }
+                    SkyWind.Ribbon(gas, Points, true);
+                    // and the line of the field itself, faint
                     int previous = -1;
                     Vec3d last = new Vec3d();
                     double lastShows = 0;
@@ -309,7 +458,7 @@ namespace PhoenixSky
                         Vec3d side = SkyMath.RibbonSide(at, i + 1 < Points ? next - at : at - last) * half;
                         last = at;
                         double current = 0.45 + 1.1 * SkyNoise.Value(lambda * 7 - seconds * 3.1, j + shell * 11 + 0.5);
-                        Rgba colourAt = With(tone, strength * 0.55 * current / Math.Sqrt(1 + shell) * shows);
+                        Rgba colourAt = With(tone, strength * 0.16 * current / Math.Sqrt(1 + shell) * shows);
                         int index = mesh.Add(at - side, 0f, 0.5f, colourAt);
                         mesh.Add(at + side, 1f, 0.5f, colourAt);
                         if (previous >= 0 && (shows > 0 || lastShows > 0)) mesh.Quad(previous, previous + 1, index, index + 1);
@@ -340,94 +489,6 @@ namespace PhoenixSky
                 }
         }
 
-        const int Fall = 36, Wind = 96;
-        // drawn every frame, so its points are not made anew each time (the game draws on one thread)
-        static readonly Vec3d[] path = new Vec3d[Fall + Wind];
-        static readonly double[] wide = new double[Fall + Wind];
-
-        // ---- gas drawn off one star of a pair, curving over to the other and winding in round it ----
-        // donor, taker: their middles. heading: the way the donor moves round the taker.
-        public static void Stream(ISkyMesh glows, Vec3d donor, Vec3d taker, double donorRadius, Vec3d heading, Rgba colour,
-                                  double seconds, float strength)
-        {
-            Vec3d apart = taker - donor;
-            double length = apart.Length;
-            if (!(strength > 0) || !(length > donorRadius)) return;
-            Vec3d u = apart * (1 / length);
-            Vec3d v = heading - u * Vec3d.Dot(heading, u);
-            v = v.Length > 1e-9 ? v.Normalized : SkyMath.RibbonSide(u, new Vec3d(0, 1, 0));
-            double near = length * 0.17, lag = length * 0.16;
-            for (int i = 0; i < Fall; i++)
-            {
-                double q = (double)i / Fall;
-                path[i] = donor + u * (donorRadius * 0.97 + q * (length - near - donorRadius * 0.97)) + v * (lag * q * q);
-                wide[i] = donorRadius * (0.30 - 0.21 * Math.Sqrt(q));
-            }
-            // round the taker: it joins at (u: -near, v: lag) and spirals in the way the pair turns
-            double start = Math.Atan2(lag, near), from = Math.Sqrt(near * near + lag * lag);
-            for (int i = 0; i < Wind; i++)
-            {
-                double q = (double)i / (Wind - 1), angle = start + q * 4.2 * Math.PI, r = from * Math.Pow(0.10, q);
-                path[Fall + i] = taker + (u * -Math.Cos(angle) + v * Math.Sin(angle)) * r;
-                wide[Fall + i] = donorRadius * 0.07 * (1 - 0.6 * q) * (1 + 1.5 * SkyShapes.Smooth(0, 0.4, q));
-            }
-            Rgba tone = Rgba.Lerp(colour, new Rgba(1f, 0.52f, 0.26f, 1f), 0.65f);
-            // the body of the stream: a bright thread inside a broad soft one
-            for (int skin = 0; skin < 2; skin++)
-            {
-                int previous = -1;
-                for (int i = 0; i < path.Length; i++)
-                {
-                    Vec3d at = path[i];
-                    Vec3d along = i + 1 < path.Length ? path[i + 1] - at : at - path[i - 1];
-                    double half = Math.Min(wide[i] * (skin == 0 ? 0.9 : 3.2), 0.05 * at.Length);
-                    Vec3d side = SkyMath.RibbonSide(at, along) * half;
-                    double q = (double)i / (path.Length - 1);
-                    double clump = SkyNoise.Value(q * 26 - seconds * 1.1, skin * 3.5);
-                    double fade = SkyShapes.Smooth(0, 0.04, q) * (1 - SkyShapes.Smooth(0.82, 1, q));
-                    // hotter and brighter the deeper it falls
-                    Rgba c = With(Rgba.Lerp(tone, White, (float)(0.75 * q * q)),
-                                  strength * fade * (skin == 0 ? 0.42 : 0.20) * (0.35 + 1.3 * clump));
-                    int index = glows.Add(at - side, 0f, 0.5f, c);
-                    glows.Add(at + side, 1f, 0.5f, c);
-                    if (previous >= 0) glows.Quad(previous, previous + 1, index, index + 1);
-                    previous = index;
-                }
-            }
-            // and clots of gas riding down it
-            const int Clots = 220;
-            for (int i = 0; i < Clots; i++)
-            {
-                double q = Frac((i + SkyNoise.Hash(i, 77)) / Clots + seconds * 0.035);
-                double place = q * (path.Length - 1);
-                int k = Math.Min(path.Length - 2, (int)place);
-                Vec3d at = path[k] + (path[k + 1] - path[k]) * (place - k);
-                Vec3d across = SkyMath.RibbonSide(at, path[k + 1] - path[k]);
-                double spread = wide[k] * 2.2;
-                at = at + across * (spread * (SkyNoise.Hash(i, 78) - 0.5)) + v * (spread * 0.4 * (SkyNoise.Hash(i, 79) - 0.5));
-                double fade = SkyShapes.Smooth(0, 0.05, q) * (1 - SkyShapes.Smooth(0.8, 1, q));
-                double size = Math.Min(wide[k] * (0.8 + 2.0 * SkyNoise.Hash(i, 80)), 0.05 * at.Length);
-                Vec3d right1, up1;
-                SkyShapes.Facing(at, v, out right1, out up1);
-                SkyShapes.Billboard(glows, at, right1 * size, up1 * size,
-                                    With(Rgba.Lerp(tone, White, (float)(0.6 * q)), strength * fade * (0.10 + 0.20 * SkyNoise.Hash(i, 81))));
-            }
-            // the donor is drawn out to a point towards its partner, and a hot knot marks where the fall ends
-            Vec3d nose = donor + u * donorRadius, right, up;
-            SkyShapes.Facing(nose, v, out right, out up);
-            double bulge = Math.Min(donorRadius * 0.6, 0.1 * nose.Length);
-            SkyShapes.Billboard(glows, nose, right * bulge, up * bulge, With(tone, strength * 0.45));
-            Vec3d strike = path[Fall];
-            SkyShapes.Facing(strike, v, out right, out up);
-            double knot = Math.Min(length * 0.08, 0.08 * strike.Length);
-            SkyShapes.Billboard(glows, strike, right * knot, up * knot,
-                                With(Rgba.Lerp(tone, White, 0.55f), strength * 0.65 * (0.8 + 0.2 * Math.Sin(seconds * 3.3))));
-            // the taker may be far closer to the camera than the knot is: its glow is held down by its own distance
-            double heart = Math.Min(knot, 0.08 * taker.Length) * 0.8;
-            SkyShapes.Facing(taker, v, out right, out up);
-            SkyShapes.Billboard(glows, taker, right * heart, up * heart, With(White, strength * 0.7));
-        }
-
         // ---- the bow a fast star ploughs up in the gas round the black hole ----
         // How bright, from how fast it goes (m/s): nothing for the slow ones far out, full as one swings past the hole.
         public static double BowStrength(double speed)
@@ -444,57 +505,166 @@ namespace PhoenixSky
             return Math.Sqrt(3 * (1 - angle / Math.Tan(angle))) / Math.Sin(angle);
         }
 
-        const int BowRings = 18;
-        const double BowEnd = 2.1;          // radians from the way it goes to where the front has faded out
+        // The front as it is seen: gas swept up into a thin shell. Where the eye looks through it there is next to nothing; along
+        // its edge the eye looks down its whole length, and that is the thin bright arc these are known by. The shell's own picture
+        // does that (SkyTextures.Shell), so it stays sharp on a mesh of few pieces.
+        const int BowRings = 24, BowRound = 64, BowThreads = 28, BowThreadPoints = 14;
+        const double BowEnd = 2.3;          // radians from the way it goes to where the front has faded out
+        // three of them, one in the other: a faint red outer one, the bright front, and the star's own gas banked up behind it
+        // (Further apart than this the inner ones light up the inside, and the front is a glass ball again.)
+        static readonly double[] SkinSize = { 1, 0.97, 0.935 }, SkinLight = { 0.64, 1.20, 0.28 };
+        // Waves run back along it, or it would be a drawn line: how many round it, how many radians of them for each one back
+        // from the tip, how high, and how fast (radians a second).
+        static readonly double[] WaveRound = { 2, 5, 9 }, WaveBack = { 3.6, 7, 12 }, WaveHigh = { 0.016, 0.010, 0.005 }, WaveSpeed = { 0.36, 0.77, 1.5 };
+        static readonly double[] RingRadius = new double[BowRings + 1], RingSlope = new double[BowRings + 1], RingClot = new double[BowRings + 1];
+        static readonly double[] RingSin = new double[(BowRings + 1) * WaveRound.Length], RingCos = new double[RingSin.Length];
+        static readonly double[] TurnSin = new double[WaveRound.Length], TurnCos = new double[WaveRound.Length];
 
-        // way: the star's motion, any length. standoff: how far ahead of it the tip stands.
-        public static void Bow(ISkyMesh sheet, ISkyMesh glows, Vec3d star, Vec3d way, double standoff, Rgba colour, double seconds,
-                               float strength)
+        const double WavesFrom = 0.8;       // radians from the tip: at the tip itself every side is the same place
+        static double WavePhase(int k, double back, double seconds) { return WaveBack[k] * back - WaveSpeed[k] * seconds + k * 2.4; }
+
+        // how far the waves lift the front there
+        static double Waves(double back, double angle, double seconds)
+        {
+            double all = 0;
+            for (int k = 0; k < WaveRound.Length; k++) all += WaveHigh[k] * Math.Sin(WaveRound[k] * angle + WavePhase(k, back, seconds));
+            return all * SkyShapes.Smooth(0, WavesFrom, back);
+        }
+
+        // the smooth front: how fast its distance from the star grows backwards, for each unit of it
+        static double BowSlope(double back)
+        {
+            const double Step = 1e-3;
+            return (BowRadius(back + Step) - BowRadius(back - Step)) / (2 * Step * BowRadius(back));
+        }
+
+        // The gas glows by how hard it is struck, which falls off as the front leans back; and by its end it has gone. Its arms
+        // run on well behind the star: cut short beside it, the front looked like the lit edge of a moon.
+        static double Struck(double lean, double q) { return lean > 0 ? lean * Math.Sqrt(lean) * (1 - SkyShapes.Smooth(0.48, 1, q)) : 0; }
+
+        // way: the star's motion, any length. standoff: how far ahead of it the tip stands. gas: the picture of fine threads
+        // (SkyTextures.Fibre); shell: the picture of a thin shell.
+        public static void Bow(ISkyMesh gas, ISkyMesh shell, Vec3d star, Vec3d way, double standoff, Rgba colour, double seconds, float strength)
         {
             double speed = way.Length;
             if (!(strength > 0) || !(speed > 0) || !(standoff > 0)) return;
             Vec3d u = way * (1 / speed), a, b;
             SkySurface.Frame(u, out a, out b);
             Rgba tone = Rgba.Lerp(colour, new Rgba(1f, 0.52f, 0.36f, 1f), 0.6f);     // swept-up dust glows warm
-            // two thin skins of streaks, sliding back from the tip at their own speeds
-            for (int skin = 0; skin < 2; skin++)
+            Rgba outer = Rgba.Lerp(colour, new Rgba(1f, 0.30f, 0.20f, 1f), 0.75f), inner = Rgba.Lerp(colour, White, 0.35f);
+            // what is the same all round it is worked out once
+            int skins = SkinSize.Length, waves = WaveRound.Length, previous = -1;
+            for (int r = 0; r <= BowRings; r++)
             {
-                int previous = -1;
-                double slide = Frac(seconds * (skin == 0 ? 0.11 : 0.07));
-                for (int i = 0; i <= Around; i++)
+                double q = (double)r / BowRings, back = q * BowEnd;
+                RingRadius[r] = BowRadius(back);
+                RingSlope[r] = BowSlope(back);
+                RingClot[r] = SkyNoise.Loop(q * 4 - seconds * 0.30, 0, 6, 2);
+                for (int k = 0; k < waves; k++)
                 {
-                    double turn = (double)i / Around, angle = 2 * Math.PI * turn;
-                    Vec3d across = a * Math.Cos(angle) + b * Math.Sin(angle);
-                    int first = -1;
-                    for (int r = 0; r <= BowRings; r++)
-                    {
-                        double q = (double)r / BowRings, back = q * BowEnd;
-                        Vec3d direction = u * Math.Cos(back) + across * Math.Sin(back);
-                        Vec3d at = star + direction * (standoff * (1 + 0.012 * skin) * BowRadius(back));
-                        // a thin shell is brightest where the eye looks along it: the crescent these are known by
-                        double facing = at.Length > 0 ? Math.Abs(Vec3d.Dot(direction, at.Normalized)) : 1;
-                        double limb = 0.22 + 0.78 * (1 - facing) * (1 - facing);
-                        double ripple = SkyNoise.Loop(q * 5 - seconds * 0.4 + skin * 7, turn, 7, 3);
-                        double alpha = strength * (skin == 0 ? 2.4 : 1.6) * Math.Pow(1 - q, 1.5) * limb * (0.35 + 1.3 * ripple * ripple);
-                        int index = sheet.Add(at, (float)(turn * 4 + skin * 0.4), (float)(q * 1.6 - slide),
-                                              With(Rgba.Lerp(tone, White, (float)(0.65 * (1 - q) * (1 - q))), alpha));
-                        if (r == 0) first = index;
-                    }
-                    if (previous >= 0)
-                        for (int r = 0; r < BowRings; r++) sheet.Quad(previous + r, previous + r + 1, first + r, first + r + 1);
-                    previous = first;
+                    double phase = WavePhase(k, back, seconds);
+                    RingSin[r * waves + k] = Math.Sin(phase);
+                    RingCos[r * waves + k] = Math.Cos(phase);
                 }
             }
-            Vec3d apex = star + u * standoff, right, up;
-            SkyShapes.Facing(apex, u, out right, out up);
-            double size = Math.Min(standoff * 0.55, 0.18 * apex.Length);
-            SkyShapes.Billboard(glows, apex, right * size, up * size,
-                                With(Rgba.Lerp(tone, White, 0.45f), strength * 0.5 * (0.85 + 0.15 * Math.Sin(seconds * 1.7))));
+
+            for (int i = 0; i <= BowRound; i++)
+            {
+                double turn = (double)i / BowRound, angle = 2 * Math.PI * turn, cos = Math.Cos(angle), sin = Math.Sin(angle);
+                Vec3d across = a * cos + b * sin, round = b * cos - a * sin;
+                int first = -1;
+                for (int k = 0; k < waves; k++)
+                {
+                    TurnSin[k] = Math.Sin(WaveRound[k] * angle);
+                    TurnCos[k] = Math.Cos(WaveRound[k] * angle);
+                }
+                for (int r = 0; r <= BowRings; r++)
+                {
+                    double q = (double)r / BowRings, back = q * BowEnd, ahead = Math.Cos(back), aside = Math.Sin(back);
+                    double high = 1, alongIt = 0, roundIt = 0, settled = SkyShapes.Smooth(0, WavesFrom, back);
+                    for (int k = 0; k < waves; k++)
+                    {
+                        double s = RingSin[r * waves + k], c = RingCos[r * waves + k], tall = WaveHigh[k] * settled;
+                        double wave = tall * (c * TurnCos[k] - s * TurnSin[k]);
+                        high += tall * (s * TurnCos[k] + c * TurnSin[k]);
+                        alongIt += WaveBack[k] * wave;
+                        roundIt += WaveRound[k] * wave;
+                    }
+                    Vec3d direction = u * ahead + across * aside;
+                    Vec3d normal = direction - (across * ahead - u * aside) * (RingSlope[r] + alongIt / high);
+                    if (r > 0) normal = normal - round * (roundIt / (high * aside));
+                    normal = normal.Normalized;
+                    // clots of gas in it, carried back
+                    double clot = RingClot[r] + (SkyNoise.Loop(q * 4 - seconds * 0.30, turn, 6, 2) - RingClot[r]) * SkyShapes.Smooth(0, 0.3, q);
+                    double light = strength * Struck(Vec3d.Dot(normal, u), q) * (0.42 + 1.3 * clot * clot);
+                    for (int k = 0; k < skins; k++)
+                    {
+                        Vec3d at = star + direction * (standoff * SkinSize[k] * RingRadius[r] * high);
+                        double facing = at.Length > 0 ? Vec3d.Dot(normal, at.Normalized) : 1;
+                        Rgba own = k == 0 ? outer : k == 1 ? Rgba.Lerp(tone, White, (float)(0.6 * (1 - q) * (1 - q))) : inner;
+                        int index = shell.Add(at, (float)(0.5 + 0.5 * facing), 0.5f, With(own, light * SkinLight[k]));
+                        if (first < 0) first = index;
+                    }
+                }
+                if (previous >= 0)
+                    for (int r = 0; r < BowRings; r++)
+                        for (int k = 0; k < skins; k++)
+                            shell.Quad(previous + r * skins + k, previous + (r + 1) * skins + k, first + r * skins + k, first + (r + 1) * skins + k);
+                previous = first;
+            }
+            // threads of gas swept back along it: those near its edge show, the others are hardly there
+            for (int k = 0; k < BowThreads; k++)
+            {
+                double own = SkyNoise.Hash(k, 140), more = SkyNoise.Hash(k, 141), heading = 2 * Math.PI * (k + 0.9 * (own - 0.5)) / BowThreads;
+                double from = 0.03 + 0.38 * more, run = 0.36 + 0.24 * SkyNoise.Hash(k, 142);
+                for (int i = 0; i < BowThreadPoints; i++)
+                {
+                    double s = (double)i / (BowThreadPoints - 1), q = from + run * s, back = q * BowEnd;
+                    double angle = heading + 0.7 * SkyShapes.Smooth(0, 0.4, q) * (SkyNoise.Value(q * 3 - seconds * 0.07, k * 2.7) - 0.5);
+                    double lifted = 0.97 + 0.07 * (SkyNoise.Value(q * 5 - seconds * 0.15, k * 1.9 + 50) - 0.5);
+                    Vec3d across = a * Math.Cos(angle) + b * Math.Sin(angle), direction = u * Math.Cos(back) + across * Math.Sin(back);
+                    Vec3d at = star + direction * (standoff * lifted * BowRadius(back) * (1 + Waves(back, angle, seconds)));
+                    Vec3d normal = (direction - (across * Math.Cos(back) - u * Math.Sin(back)) * BowSlope(back)).Normalized;
+                    double facing = at.Length > 0 ? Math.Abs(Vec3d.Dot(normal, at.Normalized)) : 1, clot = SkyNoise.Value(q * 6 - seconds * 0.36, k * 4.3);
+                    double light = strength * Struck(Vec3d.Dot(normal, u), q) * SkyShapes.Smooth(0, 0.25, s) * (1 - SkyShapes.Smooth(0.55, 1, s))
+                                   * (0.12 + 1.1 * clot * clot) * (0.10 + 1.1 * Math.Pow(1 - facing, 3));
+                    SkyWind.Put(i, at, Math.Min(standoff * (0.020 + 0.060 * q) * (0.6 + 0.9 * more), 0.03 * at.Length),
+                                With(Rgba.Lerp(tone, White, (float)(0.65 * clot * clot * (1 - 0.6 * q))), light), (float)(q * 2.0 + own * 7 - seconds * 0.12));
+                }
+                SkyWind.Ribbon(gas, BowThreadPoints, false);
+            }
         }
 
         // ---- where the winds of a close pair of massive stars run into each other: a glowing bowed front ----
-        public static void Shock(ISkyMesh sheet, ISkyMesh glows, Vec3d stronger, Vec3d weaker, Rgba colour, double seconds,
-                                 float strength)
+        // Both sweep up their gas into a thin shell there, which bows round the star with the weaker wind. Like a bow shock it is clear where
+        // one looks through it and bright along its edge, so it goes by the same picture (SkyTextures.Shell). Soft lines of gas stream out along
+        // it (SkyGas.Line): bands with a picture of threads on them broke into bundles of dashes. It is brightest in the middle, where the two
+        // winds meet head on, and goes out to nothing.
+        internal const double FrontReach = 0.62, FrontBend = 0.6;       // how far it spreads, and how sharply it bows, in separations
+        const int FrontRings = 22, FrontRound = 64, FrontCells = 5, FrontLines = 48, FrontLinePoints = 20, FrontClouds = 36;
+        // two skins, one in the other: how far behind the first each stands (in separations), and its light
+        static readonly double[] FrontBehind = { 0, 0.022 }, FrontLight = { 0.90, 0.36 };
+        // waves run out along it: how many round it, how many radians of them from its middle to its end, how high at its end (in
+        // separations), and how fast (radians a second)
+        static readonly double[] FoldRound = { 2, 3, 5 }, FoldOut = { 6.5, 12, 19 }, FoldHigh = { 0.022, 0.012, 0.006 }, FoldSpeed = { 0.30, 0.70, 1.30 };
+        // (what is the same all round a ring, or all along a side, is worked out once for it: this runs for every picture)
+        static readonly double[] FoldSin = new double[(FrontRings + 1) * FoldRound.Length], FoldCos = new double[FoldSin.Length], RoundSin = new double[FoldRound.Length], RoundCos = new double[FoldRound.Length];
+        static readonly double[] FrontRows = new double[(FrontRings + 1) * 3 * FrontCells], FrontClot = new double[FrontRings + 1], FrontOwn = new double[FrontRings + 1], FrontBright = new double[FrontRings + 1];
+        static readonly Rgba[] FrontTone = new Rgba[FrontRings + 1];
+
+        static double FoldPhase(int k, double q, double seconds) { return FoldOut[k] * q - FoldSpeed[k] * seconds + k * 2.4; }
+
+        // how far the waves lift it there. (In its very middle every side is the same place: they begin there from nothing.)
+        static double Folds(double q, double angle, double seconds)
+        {
+            double all = 0;
+            for (int k = 0; k < FoldRound.Length; k++) all += FoldHigh[k] * Math.Sin(FoldRound[k] * angle + FoldPhase(k, q, seconds));
+            return all * q * q;
+        }
+
+        // shell: the picture of a thin shell; soft: that of a soft dot
+        public static void Shock(ISkyMesh shell, ISkyMesh soft, Vec3d stronger, double strongRadius, Vec3d weaker, double weakRadius, Rgba colour,
+                                 double seconds, float strength)
         {
             Vec3d apart = weaker - stronger;
             double length = apart.Length;
@@ -502,44 +672,119 @@ namespace PhoenixSky
             Vec3d u = apart * (1 / length), a, b;
             SkySurface.Frame(u, out a, out b);
             Vec3d apex = stronger + u * (length * 0.56);
-            const int Rings = 14;
-            const double Reach = 0.62, Bend = 0.6;          // how far it spreads, and how sharply it bows, in separations
-            Rgba tone = Rgba.Lerp(colour, new Rgba(0.60f, 0.72f, 1f, 1f), 0.4f);
-            // two skins of streaks flowing outwards over each other
-            for (int skin = 0; skin < 2; skin++)
+            Rgba tone = Rgba.Lerp(colour, new Rgba(0.60f, 0.50f, 1f, 1f), 0.55f);       // hotter than either star: more violet
+            int waves = FoldRound.Length, skins = FrontBehind.Length, previous = -1;
+            for (int r = 0; r <= FrontRings; r++)
             {
-                int previous = -1;
-                double slide = Frac(seconds * (skin == 0 ? 0.09 : 0.055));
-                for (int i = 0; i <= Around; i++)
+                double q = (double)r / FrontRings;
+                SkyNoise.Rows(q * 3 - seconds * 0.20, FrontCells, FrontRows, r * 3 * FrontCells);
+                FrontClot[r] = SkyNoise.Round(FrontRows, r * 3 * FrontCells, 0, FrontCells);
+                FrontOwn[r] = SkyShapes.Smooth(0, 0.3, q);
+                FrontBright[r] = strength * FrontShine(q);
+                FrontTone[r] = Rgba.Lerp(tone, White, (float)(0.25 * (1 - q) * (1 - q)));
+                for (int k = 0; k < waves; k++)
                 {
-                    double turn = (double)i / Around, angle = 2 * Math.PI * turn;
-                    Vec3d across = a * Math.Cos(angle) + b * Math.Sin(angle);
-                    int first = -1;
-                    for (int r = 0; r <= Rings; r++)
-                    {
-                        double q = (double)r / Rings, out_ = q * Reach * length;
-                        // it bends round the star with the weaker wind
-                        Vec3d at = apex + u * (Bend * out_ * out_ / length + 0.02 * skin * length) + across * out_;
-                        // seen along its own surface the glow would pile up into a hard line: thinned there
-                        Vec3d normal = (u - across * (2 * Bend * out_ / length)).Normalized;
-                        double facing = at.Length > 0 ? Math.Abs(Vec3d.Dot(normal, at.Normalized)) : 1;
-                        double ripple = SkyNoise.Loop(q * 4 - seconds * 0.35 + skin * 9, turn, 9, 3);
-                        double alpha = strength * (skin == 0 ? 2.1 : 1.6) * Math.Pow(1 - q, 1.4) * (0.2 + 2.2 * ripple * ripple)
-                                       * (0.28 + 0.72 * facing * facing);
-                        int index = sheet.Add(at, (float)(turn * 5 + skin * 0.4), (float)(q * 1.3 - slide),
-                                              With(Rgba.Lerp(tone, White, (float)(0.6 * (1 - q) * (1 - q))), alpha));
-                        if (r == 0) first = index;
-                    }
-                    if (previous >= 0)
-                        for (int r = 0; r < Rings; r++) sheet.Quad(previous + r, previous + r + 1, first + r, first + r + 1);
-                    previous = first;
+                    double phase = FoldPhase(k, q, seconds);
+                    FoldSin[r * waves + k] = Math.Sin(phase);
+                    FoldCos[r * waves + k] = Math.Cos(phase);
                 }
             }
-            Vec3d right, up;
-            SkyShapes.Facing(apex, u, out right, out up);
-            double size = Math.Min(length * 0.26, 0.2 * apex.Length);
-            SkyShapes.Billboard(glows, apex, right * size, up * size,
-                                With(Rgba.Lerp(tone, White, 0.4f), strength * 0.42 * (0.85 + 0.15 * Math.Sin(seconds * 2.1))));
+            for (int i = 0; i <= FrontRound; i++)
+            {
+                double turn = (double)i / FrontRound, angle = 2 * Math.PI * turn, cos = Math.Cos(angle), sin = Math.Sin(angle);
+                Vec3d across = a * cos + b * sin, round = b * cos - a * sin;
+                for (int k = 0; k < waves; k++)
+                {
+                    RoundSin[k] = Math.Sin(FoldRound[k] * angle);
+                    RoundCos[k] = Math.Cos(FoldRound[k] * angle);
+                }
+                int first = -1;
+                for (int r = 0; r <= FrontRings; r++)
+                {
+                    double q = (double)r / FrontRings, out_ = q * FrontReach, high = 0, steep = 0, aside = 0;
+                    for (int k = 0; k < waves; k++)
+                    {
+                        double s = FoldSin[r * waves + k], c = FoldCos[r * waves + k], ks = RoundSin[k], kc = RoundCos[k];
+                        double up = FoldHigh[k] * (s * kc + c * ks), wave = FoldHigh[k] * (c * kc - s * ks);
+                        high += up;
+                        steep += FoldOut[k] * wave;
+                        aside += FoldRound[k] * wave;
+                    }
+                    Vec3d normal = (u - across * (2 * FrontBend * out_ + (2 * q * high + q * q * steep) / FrontReach) - round * (q * aside / FrontReach)).Normalized;
+                    double clot = FrontClot[r] + (SkyNoise.Round(FrontRows, r * 3 * FrontCells, turn, FrontCells) - FrontClot[r]) * FrontOwn[r];
+                    double light = FrontBright[r] * (0.45 + 1.1 * clot * clot);
+                    for (int k = 0; k < skins; k++)
+                    {
+                        Vec3d at = apex + u * ((FrontBend * out_ * out_ + q * q * high + FrontBehind[k]) * length) + across * (out_ * length);
+                        double facing = at.Length > 0 ? Vec3d.Dot(normal, at.Normalized) : 1;
+                        int index = shell.Add(at, (float)(0.5 + 0.5 * facing), 0.5f, With(FrontTone[r], light * FrontLight[k]));
+                        if (first < 0) first = index;
+                    }
+                }
+                if (previous >= 0)
+                    for (int r = 0; r < FrontRings; r++)
+                        for (int k = 0; k < skins; k++)
+                            shell.Quad(previous + r * skins + k, previous + (r + 1) * skins + k, first + r * skins + k, first + (r + 1) * skins + k);
+                previous = first;
+            }
+            // The gas that streams out along it: broad faint veils, strands, and fine threads, each a stretch of the way.
+            for (int k = 0; k < FrontLines; k++)
+            {
+                int kind = k % 6 < 3 ? 0 : k % 6 < 5 ? 1 : 2;       // 0 a veil, 1 a strand, 2 a thread
+                double own = SkyNoise.Hash(k, 120), more = SkyNoise.Hash(k, 121), heading = 2 * Math.PI * (k * 0.381966 + 0.1 * own);
+                double from = 0.02 + 0.40 * more * more, run = 0.42 + 0.34 * SkyNoise.Hash(k, 122);
+                double broad = (kind == 0 ? 0.100 : kind == 1 ? 0.036 : 0.018) * (0.7 + 0.6 * own), shine = kind == 0 ? 0.17 : kind == 1 ? 0.17 : 0.10;
+                for (int i = 0; i < FrontLinePoints; i++)
+                {
+                    double s = (double)i / (FrontLinePoints - 1), q = from + run * s, out_ = q * FrontReach;
+                    // all of them bend the same way round, as the two stars go round each other
+                    double angle = heading + 1.2 * q + 0.8 * (SkyNoise.Value(q * 2.2 - seconds * 0.05, k * 2.7) - 0.5);
+                    double billow = 0.05 * q * (SkyNoise.Value(q * 3 - seconds * 0.10, k * 1.9 + 50) - 0.5);
+                    Vec3d across = a * Math.Cos(angle) + b * Math.Sin(angle);
+                    Vec3d at = apex + u * ((FrontBend * out_ * out_ + Folds(q, angle, seconds) + billow + 0.5 * FrontBehind[1]) * length) + across * (out_ * length);
+                    double far = at.Length, half = length * broad * (0.70 + 0.65 * q);
+                    double facing = far > 0 ? Math.Abs(Vec3d.Dot((u - across * (2 * FrontBend * out_)).Normalized, at)) / far : 1;
+                    double clot = SkyNoise.Value(q * 5 - seconds * 0.40, k * 4.3);
+                    // (from the side they lie behind one another, and the shell shows its edge: they would paint that over)
+                    double light = strength * shine * FrontShine(q) * SkyShapes.Smooth(0, 0.5, s) * (1 - SkyShapes.Smooth(0.45, 1, s))
+                                   * (kind == 0 ? 0.15 + 1.0 * clot : 0.10 + 1.8 * clot * clot) * (0.35 + 0.65 * SkyShapes.Smooth(0, 0.7, facing));
+                    light *= SkyWind.Shows(at, stronger, strongRadius, 0.2, 0.88, half) * SkyWind.Shows(at, weaker, weakRadius, 0.2, 0.88, half);
+                    SkyGas.Line(i, at, half, 0.08, With(Rgba.Lerp(tone, White, (float)(0.3 * clot * clot * (1 - 0.6 * q))), light));
+                }
+                SkyWind.Ribbon(soft, FrontLinePoints, true);
+            }
+            // and soft clouds that drift out with it, and fill what is between the lines
+            Vec3d right, above;
+            for (int k = 0; k < FrontClouds; k++)
+            {
+                double life = Frac(seconds * (0.035 + 0.020 * SkyNoise.Hash(k, 124)) + SkyNoise.Hash(k, 125)), q = 0.06 + 0.72 * life, out_ = q * FrontReach;
+                double angle = 2 * Math.PI * k * 0.381966 + 1.2 * q;
+                Vec3d across = a * Math.Cos(angle) + b * Math.Sin(angle);
+                Vec3d at = apex + u * ((FrontBend * out_ * out_ + Folds(q, angle, seconds) + 0.5 * FrontBehind[1]) * length) + across * (out_ * length);
+                double cloud = length * (0.075 + 0.13 * q) * (0.8 + 0.5 * SkyNoise.Hash(k, 126));
+                double facing = at.Length > 0 ? Math.Abs(Vec3d.Dot((u - across * (2 * FrontBend * out_)).Normalized, at)) / at.Length : 1;
+                double light = strength * 0.17 * FrontShine(q) * Math.Sin(Math.PI * life) * (0.15 + 0.85 * SkyShapes.Smooth(0, 0.7, facing)) * FrontFar(at, length)
+                               * SkyWind.Shows(at, stronger, strongRadius, 0.2, 0.88, cloud) * SkyWind.Shows(at, weaker, weakRadius, 0.2, 0.88, cloud);
+                if (!(light > 1.0 / 1024)) continue;
+                SkyShapes.Facing(at, u, out right, out above);
+                SkyShapes.Billboard(soft, at, right * cloud, above * cloud, With(tone, light));
+            }
+            // where they meet head on: a soft glow, flat from the side as the front is
+            double middle = strength * FrontFar(apex, length);
+            if (!(middle > 0)) return;
+            SkyShapes.Facing(apex, u, out right, out above);
+            double flat = Vec3d.Cross(u, apex).Length / apex.Length;
+            for (int k = 0; k < 2; k++)
+            {
+                double size = length * (k == 0 ? 0.22 : 0.13), light = middle * (0.11 + 0.08 * k) * (0.7 + 0.3 * flat) * (0.9 + 0.1 * Math.Sin(seconds * 1.3 + k));
+                SkyShapes.Billboard(soft, apex, right * size, above * (size * (1 - 0.65 * flat)), With(Rgba.Lerp(tone, White, 0.1f + 0.2f * k), light));
+            }
         }
+
+        // a soft light on it goes out as one comes near: from within the front it would lie over all one sees
+        static double FrontFar(Vec3d at, double length) { return SkyShapes.Smooth(0.2, 0.8, at.Length / length); }
+
+        // how bright the front is so far out from its middle: the farther, the more the winds only graze it
+        static double FrontShine(double q) { return q < 1 ? (1 - SkyShapes.Smooth(0.30, 1, q)) / (1 + 4 * q * q) : 0; }
     }
 }

@@ -53,7 +53,7 @@ public static class PlanetTests
             { "PHA_M2", "Embrel,Rukmar,Torvik,Yselde" }, { "PHA_M3", "Azrik,Belune,Corrim,Dathe,Enniv" }, { "PHA_M4", "Voshti,Wenlo" },
             { "PHA_C1", "Ghorran,Maelith" }, { "PHA_Maelith", "Nokta" },
             // the worlds closest to the black hole itself
-            { "PhoenixA", "Aubrin,Ossuvar,Thessryn,Vardusk" }, { "PHA_Ossuvar", "Kovarre,Penumel" }
+            { "PhoenixA", "Aubrin,Crevane,Ossuvar,Thessryn,Vardusk" }, { "PHA_Ossuvar", "Kovarre,Penumel" }, { "PHA_Crevane", "Rhasken" }
         };
         Check.True(byHost.Count == expected.GetLength(0), "hosts, got " + Joined(byHost.Keys));
         for (int i = 0; i < expected.GetLength(0); i++)
@@ -146,6 +146,7 @@ public static class PlanetTests
             double au = KerbinDistance * Math.Sqrt(light.Number("luminosity") / 1360);
             CfgNode b = Body("PHA_" + p.Name);
             double a = Number(b, "Orbit", "semiMajorAxis"), e = Number(b, "Orbit", "eccentricity");
+            if (Worlds.IsBroken(p.Kind)) continue;             // that one is, and has its own rubble for a shade (InnerWorldTests)
             Check.True(a * (1 - e) >= 0.15 * au, p.Name + " is not scorched into the star's glare");
             Check.True(a * (1 + e) <= 6 * au, p.Name + " is not out in the dark: " + (a * (1 + e) / au).ToString("F1") + " au");
         }
@@ -342,7 +343,7 @@ public static class PlanetTests
     {
         List<World> worlds = new List<World>();
         foreach (PlanetSpec p in Systems.Planets) if (p.Kind != "Giant") worlds.Add(Worlds.ByName(p.Name));
-        Check.True(worlds.Count == 53, "53 solid worlds (the comet is one), got " + worlds.Count);
+        Check.True(worlds.Count == 55, "55 solid worlds (the comet is one), got " + worlds.Count);
         double[][] means = new double[worlds.Count][];
         for (int i = 0; i < means.Length; i++) means[i] = MeanColour(worlds[i]);
         for (int i = 0; i < means.Length; i++)

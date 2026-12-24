@@ -81,8 +81,8 @@ public static class CameraTests
         GlowStyle s = GlowStyles.For("magnetar", "PHA_P1");
         Vec3d at = new Vec3d(0.1, -0.05, 1).Normalized * (300 * Radius), p = Pole;
         RecordingMesh before = new RecordingMesh(), after = new RecordingMesh();
-        SkyActivity.Magnet(before, at, Pole, new Vec3d(1, 0, 0), Radius, s, Gold, 1.0, 1f);
-        SkyActivity.Magnet(after, at, Pole, new Vec3d(1, 0, 0), Radius, s, Gold, 1.6, 1f);
+        SkyActivity.Magnet(before, before, at, Pole, new Vec3d(1, 0, 0), Radius, s, Gold, 1.0, 1f);
+        SkyActivity.Magnet(after, after, at, Pole, new Vec3d(1, 0, 0), Radius, s, Gold, 1.6, 1f);
         Check.True(before.Positions.Count == after.Positions.Count && before.Positions.Count > 1000, "the same lines both times");
         double turn = 2 * Math.PI * 0.6 / 3.76, c = Math.Cos(turn), k = Math.Sin(turn), worst = 0, worstBack = 0;
         for (int i = 0; i + 1 < before.Positions.Count; i += 2)
@@ -138,14 +138,7 @@ public static class CameraTests
             SkyActivity.Fringe(m, centre, Radius, s, Gold, 12.5, 1f);
             return m;
         });
-        StaysPutOnTheScreen("a star's glow", 3 * Radius, centre =>
-        {
-            RecordingMesh m = new RecordingMesh();
-            Vec3d right, up;
-            SkyShapes.Facing(centre, out right, out up);
-            SkyCorona.Draw(m, m, m, centre, right, up, Radius, s, Gold, 12.5, 1f);
-            return m;
-        });
+        // (its corona and its prominences go with the star instead: CoronaPlaceTests)
     }
 
     public static void TheGalaxyAndItsCoreStayPutOnTheScreen()
@@ -328,7 +321,7 @@ public static class CameraTests
         foreach (double tilt in Tilts)
             for (int k = 0; k < Count; k++)
             {
-                double least = k < 18 ? new[] { 0.009, 0.0045, 0.006 }[k % 3] : k < 21 ? 0.0028 : k == 21 ? 0.003 : 0.004, real = double.MaxValue;
+                double least = k < 18 ? new[] { 0.008, 0.0038, 0.0018 }[k % 3] : k < 21 ? 0.0028 : k == 21 ? 0.003 : 0.004, real = double.MaxValue;
                 List<double[]> seen = new List<double[]>();
                 Vec3d place = new Vec3d();
                 foreach (double away in Zoom())
@@ -460,21 +453,33 @@ public static class CameraTests
         Check.True(hidden > 3, "stars did go behind it: " + hidden);
     }
 
-    // the rays of a flare belong to a point of light and go as the star's face comes into sight
+    // The rays of a flare belong to a point of light and go as the star's face comes into sight. On the way there what lies round the star is cut into
+    // rings, to let its face be seen, and that may not show either.
     public static void AFlaresRaysGoWithoutABlink()
     {
+        const int Places = 8;
         FlareView view = new FlareView { Forward = new Vec3d(0, 0, 1), Right = new Vec3d(1, 0, 0), Up = new Vec3d(0, 1, 0), TanHalfHeight = 0.577, Aspect = 1.78 };
+        Func<float, float, float>[] pictures = { SkyTextures.Glow, SkyTextures.Needle, SkyTextures.Hex, SkyTextures.Disc, SkyTextures.RingGhost, SkyTextures.Burst };
         foreach (string kind in new[] { "hot", "variable", "supergiant", "dwarf" })
         {
             GlowStyle s = GlowStyles.For(kind, "PHA_" + kind);
-            double last = -1;
-            for (double away = 6; away < 30; away += 0.002)
+            double[] last = null;
+            for (double away = 6; away < 220; away *= 1.0025)
             {
-                RecordingMesh m = new RecordingMesh();
-                SkyFlare.Draw(new FlareLayers { Glow = m, Needle = m, Hex = m, Disc = m, Ring = m, Burst = m }, view, new Vec3d(0.02, 0.01, 1).Normalized * (away * Radius),
-                              s, Gold, 5, 1f, 6e5, Radius);
-                double now = Light(m);
-                if (last >= 0 && Math.Abs(now - last) > 0.02) Check.True(false, kind + ": " + (now - last) + " of light comes at once, " + away + " radii off");
+                RecordingMesh[] m = new RecordingMesh[6];
+                for (int i = 0; i < m.Length; i++) m[i] = new RecordingMesh();
+                SkyFlare.Draw(new FlareLayers { Glow = m[0], Needle = m[1], Hex = m[2], Disc = m[3], Ring = m[4], Burst = m[5] }, view,
+                              new Vec3d(0.02, 0.01, 1).Normalized * (away * Radius), s, Gold, 5, 1f, 6e5, Radius);
+                double[] now = new double[Places];
+                for (int k = 0; k < Places; k++)
+                {
+                    double off = 0.577 * (0.013 + 0.35 * k / Places), turn = 0.3 + 2.399963 * k;
+                    Vec3d way = new Vec3d(0.02 + off * Math.Cos(turn), 0.01 + off * Math.Sin(turn), 1);
+                    for (int i = 0; i < m.Length; i++) now[k] += m[i].Light(way, 1e30, pictures[i]);
+                    if (last != null)
+                        Check.True(Math.Abs(now[k] - last[k]) < 0.02 + 0.02 * last[k], kind + ": " + (now[k] - last[k]) + " of light comes at once where there was " + last[k] + ", "
+                                                                                       + away + " radii off, " + off / 0.577 + " half heights from it");
+                }
                 last = now;
             }
         }

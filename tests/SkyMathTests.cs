@@ -25,7 +25,7 @@ public static class SkyMathTests
     public static void DistanceBlendIsContinuousAndRising()
     {
         double last = 0;
-        for (int i = 0; i <= 400; i++)   // the blend runs from 1 to 3 SOI; beyond that it is flat
+        for (int i = 0; i <= 400; i++)   // the blend runs from 1 to 3 SOI; beyond that it is flat out to the far view
         {
             double d = Soi * Math.Pow(3.0, i / 400.0);
             double eff = SkyMath.EffectiveDistance(d, Soi, Virtual);
@@ -63,8 +63,12 @@ public static class SkyMathTests
         Vec3d far = SkyMath.ToProxy(new Vec3d(3e20, 4e20, 0), 1e9);
         Check.Near(far.Length, 1e9, 1);
         Check.Near(far.x / far.Length, 0.6, 1e-9);
-        Vec3d zero = SkyMath.ToProxy(new Vec3d(0, 0, 0), 1e9);
-        Check.Near(zero.Length, 0, 0);
+        // what is no place at all goes where nobody sees it: one such point in a mesh, and none of it is drawn
+        foreach (Vec3d bad in new[] { new Vec3d(0, 0, 0), new Vec3d(double.NaN, 5, 5), new Vec3d(5, double.PositiveInfinity, 5), new Vec3d(5, 5, double.NegativeInfinity) })
+        {
+            Vec3d nowhere = SkyMath.ToProxy(bad, 1e9);
+            Check.True(nowhere.x == 0 && nowhere.y == 0 && nowhere.z == 0 && SkyMath.ProxyScale(bad.x, bad.y, bad.z, 1e9) == 0, "a point at " + bad.x + ", " + bad.y + ", " + bad.z + " is drawn");
+        }
     }
 
     public static void DecoratorPrefabsKeepTheirAngularSizeWhereverTheyArePlaced()

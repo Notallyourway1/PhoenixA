@@ -42,13 +42,23 @@ public static class LensMemoryTests
         Check.True(SkyGate.LensMapSize(null, 16191, 32000) == 0, "no setting is auto");
     }
 
+    // A gate's lens is drawn wider than it was. Its map is kept no longer for that, or gates twice as far off would hold one.
+    public static void AGateLensDrawnWiderHoldsItsMapNoLonger()
+    {
+        // as Singularity gives a lens's radius, in the scaled space's units; every gate has gravity 0.5
+        double was = SkyGate.Lens(0.5, 0.3) / SkyMath.MetresPerScaledUnit, wide = SkyGate.Lens(0.5, 0.8) / SkyMath.MetresPerScaledUnit;
+        Check.Near(SkyGate.KeptRadius(wide, 0.5, true), was, 1e-6);
+        Check.Near(SkyGate.KeptRadius(was / 2, 0.5, true), was / 2, 1e-9);        // one drawn narrower keeps its own
+        Check.Near(SkyGate.KeptRadius(144, 1, false), 144, 1e-9);                 // the small black hole is no gate
+    }
+
     // the gates lead round in rings, not only in pairs: A looks into B, B into C, C into A; D into nothing
     public static void AMapIsKeptWhileSomethingNearLooksIntoIt()
     {
         int[] looksInto = { 1, 2, 0, -1 };
         bool[] wanted = new bool[4];
         SkyGate.MapsWanted(new[] { true, false, false, false }, looksInto, wanted);
-        Check.True(wanted[0] && wanted[1] && !wanted[2] && !wanted[3], "near A: A's own map and B's, which it shows");
+        Check.True(wanted[0] && wanted[1] && wanted[2] && !wanted[3], "near A: A's own map, B's, which it shows, and C's, which B's is drawn with");
         SkyGate.MapsWanted(new[] { false, false, false, true }, looksInto, wanted);
         Check.True(!wanted[0] && !wanted[1] && !wanted[2] && wanted[3], "near D: only D's, and the others are let go again");
     }

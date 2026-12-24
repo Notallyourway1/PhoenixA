@@ -134,7 +134,8 @@ public static class RouteTests
         const string Start = "PHA_GateKerbin>PHA_GateIgnavar,PHA_GateSilver>PHA_GateVardusk";
         Road(m, "Kerbin", "PHA_Vardusk", Start);
         Road(m, "Kerbin", "PHA_Penumel", Start + ",PHA_GateVardusk>PHA_GateThessryn,PHA_GateThessryn>PHA_GateOssuvar");
-        Road(m, "PHA_Aubrin", "Kerbin", "PHA_GateAubrin>PHA_GateSilver,PHA_GateIgnavar>PHA_GateKerbin");
+        Road(m, "PHA_Aubrin", "Kerbin", "PHA_GateAubrin>PHA_GateCrevane,PHA_GateCrevane>PHA_GateSilver,PHA_GateIgnavar>PHA_GateKerbin");
+        Road(m, "Kerbin", "PHA_Rhasken", Start + ",PHA_GateVardusk>PHA_GateThessryn,PHA_GateThessryn>PHA_GateOssuvar,PHA_GateOssuvar>PHA_GateAubrin,PHA_GateAubrin>PHA_GateCrevane");
     }
 
     // a wormhole carries the radio too: the relay at each mouth is as strong as a good ground station, no stronger

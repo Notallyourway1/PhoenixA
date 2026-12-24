@@ -13,7 +13,17 @@ namespace PhoenixTex
         // living
         Parasol, Conifer, Palm, Spiral, Bulbs, Mushrooms, Tree, Ribbons, Fern,
         // small things underfoot
-        Pebbles, Chips, Cobbles, Splinters, Nodules, Tuft, Flowers, Shrub, Sprouts, Buttons
+        Pebbles, Chips, Cobbles, Splinters, Nodules, Tuft, Flowers, Shrub, Sprouts, Buttons,
+        // between the pebbles and the landmarks: a boulder; the stones fallen round a landmark's foot; a tuft of grass
+        Rock, Rubble, Grass,
+        // stones that a pull from above has lifted off the ground
+        Hanging,
+        // slabs of broken ground that stand up out of it
+        Upturned,
+        // the giants (Colossi.cs), one to a world: of crystal, ice, glass and stone
+        Cluster, Geode, Fan, Wave, Sails, Tusks, Twist, Crown, Fin, Balanced, Ring, Hopper, Diamond, Organ, Terraces, Rose, Split,
+        // and of the living worlds, each of a kind of its own
+        Canopy, Ammonite, Sequoia, Banyan, Lantern, Toadstool, Kelp, Fiddlehead, Turret, Blossom
     }
 
     public sealed class ShapeSpec
@@ -22,6 +32,7 @@ namespace PhoenixTex
         public double Size;                    // metres: about how tall or wide it stands
         public double A = 1, B = 1, C = 1;     // what each means is said at each shape
         public int Seed;
+        public int Part;                       // a giant of two materials: which of its two models this is
     }
 
     public static class Structures
@@ -56,14 +67,106 @@ namespace PhoenixTex
             return r;
         }
 
-        public static Model Build(ShapeSpec s, int lod)
+        // painted from a living world's atlas of bark and leaf
+        public static bool IsLiving(Shape kind)
         {
+            return kind >= Shape.Parasol && kind <= Shape.Fern || kind >= Shape.Tuft && kind <= Shape.Buttons;
+        }
+
+        // A block broken out of something bigger: a box with some of its corners and edges struck off along flat faces. half: half
+        // its breadth, height and depth before it was tipped so that its own up points along "up".
+        static void Broken(Model m, Vec at, Vec half, Vec up, double turned, int cuts, int seed)
+        {
+            List<List<Vec>> sides = new List<List<Vec>>();
+            for (int axis = 0; axis < 3; axis++)
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    List<Vec> side = new List<Vec>();
+                    for (int k = 0; k < 4; k++)
+                    {
+                        double a = k == 0 || k == 3 ? -1 : 1, b = k < 2 ? -1 : 1;
+                        side.Add(axis == 0 ? new Vec(s, a, b) : axis == 1 ? new Vec(a, s, b) : new Vec(a, b, s));
+                    }
+                    sides.Add(side);
+                }
+            for (int c = 0; c < cuts; c++)
+            {
+                double y = 1.5 * (R(seed, c + 200) - 0.5), a = c * 2.39996 + 1.4 * R(seed, c + 220), flat = Math.Sqrt(1 - y * y);
+                Vec n = new Vec(Math.Cos(a) * flat, y, Math.Sin(a) * flat);
+                Strike(sides, n, 0.78 + 0.42 * R(seed, c + 240));
+            }
+            up = up.Unit;
+            Vec right = Vec.Cross(new Vec(Math.Sin(turned), 0, Math.Cos(turned)), up);
+            right = right.Length > 1e-3 ? right.Unit : new Vec(1, 0, 0);
+            Vec ahead = Vec.Cross(right, up);
+            List<Vec> t = new List<Vec>();
+            foreach (List<Vec> side in sides)
+            {
+                if (side.Count < 3) continue;
+                // outward, whichever way round it was cut
+                Vec middle = new Vec(0, 0, 0), n = new Vec(0, 0, 0);
+                foreach (Vec p in side) middle = middle + p * (1.0 / side.Count);
+                for (int k = 0; k < side.Count; k++) n = n + Vec.Cross(side[k] - middle, side[(k + 1) % side.Count] - middle);
+                bool outward = Vec.Dot(n, middle) > 0;
+                for (int k = 1; k + 1 < side.Count; k++)
+                    foreach (Vec p in new[] { side[0], side[outward ? k : k + 1], side[outward ? k + 1 : k] })
+                        t.Add(at + right * (p.X * half.X) + up * (p.Y * half.Y) + ahead * (p.Z * half.Z));
+            }
+            m.Solid(t);
+        }
+
+        // takes away all of a block that lies beyond a plane, and closes it there
+        static void Strike(List<List<Vec>> sides, Vec n, double far)
+        {
+            List<Vec> rim = new List<Vec>();
+            for (int s = 0; s < sides.Count; s++)
+            {
+                List<Vec> old = sides[s], left = new List<Vec>();
+                for (int k = 0; k < old.Count; k++)
+                {
+                    Vec a = old[k], b = old[(k + 1) % old.Count];
+                    double da = Vec.Dot(a, n) - far, db = Vec.Dot(b, n) - far;
+                    if (da <= 0) left.Add(a);
+                    if (da <= 0 == db <= 0) continue;
+                    // from the same end each time, so that both sides of an edge are cut at one place
+                    bool first = a.X != b.X ? a.X < b.X : a.Y != b.Y ? a.Y < b.Y : a.Z < b.Z;
+                    Vec p = first ? a + (b - a) * (da / (da - db)) : b + (a - b) * (db / (db - da));
+                    left.Add(p);
+                    rim.Add(p);
+                }
+                sides[s] = left;
+            }
+            if (rim.Count < 6) return;
+            Vec middle = new Vec(0, 0, 0);
+            foreach (Vec p in rim) middle = middle + p * (1.0 / rim.Count);
+            Vec u = (rim[0] - middle).Unit, v = Vec.Cross(n, u);
+            rim.Sort(delegate(Vec a, Vec b) { return Math.Atan2(Vec.Dot(a - middle, v), Vec.Dot(a - middle, u)).CompareTo(Math.Atan2(Vec.Dot(b - middle, v), Vec.Dot(b - middle, u))); });
+            // each corner came from two sides
+            List<Vec> face = new List<Vec>();
+            foreach (Vec p in rim) if (face.Count == 0 || (face[face.Count - 1] - p).Length > 1e-9 && (face[0] - p).Length > 1e-9) face.Add(p);
+            sides.Add(face);
+        }
+
+        // faces meeting at less than this many degrees are shaded as one rounded surface
+        public const double Crease = 50;
+
+        public static Model Build(ShapeSpec s, int lod) { return Build(s, lod, true); }
+
+        // cut: false leaves the close model's faces whole where the picture turns (to check the cutting against)
+        public static Model Build(ShapeSpec s, int lod, bool cut)
+        {
+            if (Colossi.Is(s.Kind)) return Colossi.Build(s, lod);
             Model m = new Model();
             double z = s.Size;
             int seed = s.Seed;
-            m.Tile = Math.Max(0.6, z * 0.45);
+            bool living = IsLiving(s.Kind);
+            // Plants are painted to and fro across their atlas, and every face of the close model that crosses a turn is
+            // cut in three: a longer repeat means fewer turns. Repeating every 4 m or more, a bush or a tuft lies on one
+            // run of the picture, about a hundred pixels to the metre. Further off, where a tree is a few dozen pixels
+            // high and the most of them stand, the models are left whole.
+            m.Tile = living ? Math.Max(4.0, z * 0.7) : Math.Max(0.6, z * 0.45);
+            m.CutAtTurns = cut && lod == 2;
             int parts = lod == 2 ? 8 : lod == 1 ? 5 : 3;
-            bool living = s.Kind >= Shape.Parasol && s.Kind <= Shape.Fern || s.Kind >= Shape.Tuft;
             switch (s.Kind)
             {
                 case Shape.Columns:            // A: how unequal the heights, B: how they lean, C: how many
@@ -497,7 +600,8 @@ namespace PhoenixTex
                     {
                         double big = z * (s.Kind == Shape.Cobbles ? 0.25 : 0.19) * (0.5 + R(seed, k));
                         Vec at = Round(k * 2.39996, z * 0.3 * Math.Sqrt(k)) + new Vec(0, big * s.A * (s.Kind == Shape.Nodules ? 0.75 : 0.3), 0);
-                        m.Lump(at, big, big * s.A, big * (0.7 + 0.6 * R(seed, k + 3)), lod == 2 ? 1 : 0, 0.28 * s.B, seed + k, 0);
+                        // up close the first few are finer; the rest are small enough that rounded shading does it
+                        m.Lump(at, big, big * s.A, big * (0.7 + 0.6 * R(seed, k + 3)), lod == 2 && k < 3 ? 1 : 0, 0.28 * s.B, seed + k, 0);
                         if (s.Kind == Shape.Nodules && lod == 2)
                             m.Lump(at + new Vec(big * 0.55, big * 0.6, big * 0.2), big * 0.45, big * 0.45, big * 0.45, 0, 0.2, seed + k + 50, 0);
                     }
@@ -552,7 +656,8 @@ namespace PhoenixTex
                     for (int k = 0; k < n; k++)
                     {
                         double big = z * 0.28 * (0.6 + 0.7 * R(seed, k));
-                        m.Lump(Round(k * 2.39996, z * 0.22 * Math.Sqrt(k) * s.A) + new Vec(0, big * (0.6 + 0.5 * R(seed, k + 4)), 0), big, big * 0.8, big, lod == 2 ? 1 : 0, 0.35 * s.B, seed + k, 0);
+                        // the middle clump sits on the ground; the others rest on it at any height
+                        m.Lump(Round(k * 2.39996, z * 0.22 * Math.Sqrt(k) * s.A) + new Vec(0, big * (k == 0 ? 0.6 : 0.6 + 0.5 * R(seed, k + 4)), 0), big, big * 0.8, big, lod == 2 ? 1 : 0, 0.35 * s.B, seed + k, 0);
                     }
                     break;
                 }
@@ -582,8 +687,109 @@ namespace PhoenixTex
                     }
                     break;
                 }
+
+                // ---- between pebbles and landmarks ----
+                case Shape.Rock:               // A: how flat, B: ragged, C: how many pieces broken off beside it
+                {
+                    double big = z * 0.5;
+                    m.Lump(new Vec(0, big * s.A * 0.35, 0), big, big * s.A, big * (0.8 + 0.3 * R(seed, 1)), lod, 0.26 * s.B, seed, 0.16 * (R(seed, 2) - 0.5));
+                    int n = lod == 0 ? 0 : (int)Math.Round(2.5 * s.C * (lod == 1 ? 0.5 : 1));
+                    for (int k = 0; k < n; k++)
+                    {
+                        double small = z * (0.12 + 0.12 * R(seed, k + 3));
+                        Vec at = Round(2 * Math.PI * R(seed, k + 6), z * (0.45 + 0.2 * R(seed, k + 9))) + new Vec(0, small * s.A * 0.3, 0);
+                        m.Lump(at, small, small * s.A, small, 0, 0.3 * s.B, seed + k * 7, 0);
+                    }
+                    break;
+                }
+                case Shape.Rubble:             // the landmark's size; A: how flat, B: ragged, C: how many
+                {
+                    int n = Math.Max(3, (int)Math.Round((lod == 2 ? 9 : lod == 1 ? 6 : 4) * s.C));
+                    for (int k = 0; k < n; k++)
+                    {
+                        double big = z * (0.05 + 0.06 * R(seed, k)) * (k < 2 ? 1.6 : 1);
+                        Vec at = Round(k * 2.39996 + R(seed, k + 4), z * (0.35 + 0.5 * R(seed, k + 8))) + new Vec(0, big * s.A * 0.2, 0);
+                        m.Lump(at, big * (1.1 + 0.4 * R(seed, k + 12)), big * s.A, big, lod == 2 && k < 3 ? 1 : 0, 0.3 * s.B, seed + k * 5, 0);
+                    }
+                    break;
+                }
+                case Shape.Hanging:            // the highest hangs Size up; A: how flat they are, B: ragged, C: how many
+                {
+                    int n = Math.Max(3, (int)Math.Round((lod == 2 ? 11 : lod == 1 ? 7 : 5) * s.C));
+                    for (int k = 0; k < n; k++)
+                    {
+                        // the biggest first: those are still there from afar
+                        double big = z * (k == 0 ? 0.15 : 0.085 * Math.Pow(0.88, k) + 0.03 * R(seed, k)), up = k == 0 ? 0.80 : 0.24 + 0.66 * R(seed, k + 20);
+                        Vec at = Round(k * 2.39996 + R(seed, k + 40), z * (k == 0 ? 0.04 : 0.16 + 0.34 * R(seed, k + 60))) + new Vec(0, z * up, 0);
+                        Vec lean = new Vec(1.1 * (R(seed, k + 80) - 0.5), 1, 1.1 * (R(seed, k + 90) - 0.5));
+                        Broken(m, at, new Vec(big * (1.0 + 0.5 * R(seed, k + 95)), big * s.A, big), lean, 6.28 * R(seed, k + 98), lod == 0 ? 3 : (int)Math.Round(8 * s.B), seed + k * 11);
+                    }
+                    // and what is still on the ground, in it by half
+                    for (int k = 0; k < (lod == 0 ? 2 : 4); k++)
+                    {
+                        double big = z * (0.05 + 0.03 * R(seed, k + 100));
+                        Broken(m, Round(k * 1.9 + R(seed, k + 110), z * (0.08 + 0.26 * R(seed, k + 120))) + new Vec(0, -0.25 * big, 0), new Vec(big * 1.3, big * s.A, big),
+                               new Vec(0.5 * (R(seed, k + 130) - 0.5), 1, 0.5 * (R(seed, k + 140) - 0.5)), 6.28 * R(seed, k + 150), lod == 0 ? 3 : (int)Math.Round(8 * s.B), seed + k * 13 + 500);
+                    }
+                    break;
+                }
+                case Shape.Upturned:           // A: how steeply they stand, B: how thick, C: how many
+                {
+                    int n = Math.Max(2, (int)Math.Round((lod == 0 ? 5 : 8) * s.C));
+                    double fall = 6.28 * R(seed, 1);              // they lean much the same way: the ground they were part of was pushed from one side
+                    for (int k = 0; k < n; k++)
+                    {
+                        double wide = z * (k == 0 ? 0.52 : k == 1 ? 0.40 : 0.13 + 0.20 * R(seed, k + 10)), tip = (0.55 + 0.55 * R(seed, k + 20)) * s.A, a = fall + 0.9 * (R(seed, k + 30) - 0.5);
+                        Vec up = new Vec(Math.Cos(a) * Math.Sin(tip), Math.Cos(tip), Math.Sin(a) * Math.Sin(tip));
+                        Vec foot = k == 0 ? new Vec(0, 0, 0) : Round(k * 2.39996 + R(seed, k + 40), z * (0.34 + 0.42 * R(seed, k + 50)));
+                        // more than a third of it stays in the ground
+                        double rise = wide * Math.Sin(tip) * 0.45 - 0.3;
+                        Broken(m, foot + new Vec(0, rise, 0), new Vec(wide, wide * (0.13 + 0.10 * R(seed, k + 60)) * s.B, wide * (0.75 + 0.5 * R(seed, k + 70))), up, a + 1.571, lod == 0 ? 4 : lod == 1 ? 6 : 9, seed + k * 17);
+                    }
+                    break;
+                }
+                case Shape.Grass:              // A: lean, B: blade width, C: how many blades. Open blades, drawn both sides
+                {
+                    m.Tile = z;                // the picture runs once from root to tip
+                    if (lod == 0)
+                    {
+                        // far off, four thin blades, each one tapering triangle, stand for the tuft: no solid card
+                        // that fills in where the nearer blades leave gaps
+                        for (int k = 0; k < 4; k++)
+                        {
+                            double a = k * Math.PI / 2 + 0.4 + 0.5 * R(seed, k), len = z * (0.7 + 0.2 * R(seed, k + 2)), wide = z * 0.09;
+                            Vec root = Round(a, z * 0.08) + new Vec(0, -0.03, 0);
+                            Vec tip = root + Round(a, len * 0.25 * (0.5 + s.A)) + new Vec(0, len, 0);
+                            Vec across = Round(a + 1.571, 1);
+                            Vec facing = Vec.Cross(across, (tip - root).Unit).Unit;
+                            m.Face(root - across * wide, root + across * wide, tip, (root + tip) * 0.5 - facing);
+                        }
+                        break;
+                    }
+                    int n = lod == 2 ? Math.Max(5, (int)(9 * s.C)) : Math.Max(3, (int)(5 * s.C));
+                    int rows = lod == 2 ? 3 : 2;
+                    for (int k = 0; k < n; k++)
+                    {
+                        double a = k * 2.39996 + R(seed, k);
+                        double len = z * (0.55 + 0.45 * R(seed, k + 2)), wide = z * 0.045 * s.B;
+                        Vec root = Round(a, z * 0.12 * Math.Sqrt(k)) + new Vec(0, -0.03, 0);
+                        Vec lean = Round(a, 0.25 * s.A), bend = Round(a, 0.9 * s.A);
+                        Vec[] spine = Curve(root, lean + new Vec(0, 1, 0), bend, len, rows);
+                        Vec across = Round(a + 1.571, 1);
+                        for (int i = 0; i < rows; i++)
+                        {
+                            double w0 = wide * (1 - i / (double)rows), w1 = Math.Max(0.002, wide * (1 - (i + 1.0) / rows));
+                            Vec facing = Vec.Cross(across, (spine[i + 1] - spine[i]).Unit).Unit;
+                            Vec middle = (spine[i] + spine[i + 1]) * 0.5;
+                            m.Quad(spine[i] - across * w0, spine[i] + across * w0, spine[i + 1] + across * w1, spine[i + 1] - across * w1, middle - facing);
+                        }
+                    }
+                    break;
+                }
             }
             if (!living) { m.UFrom = 0; m.UWide = 1; }
+            m.Smooth(Crease);
+            m.Fold();
             return m;
         }
 

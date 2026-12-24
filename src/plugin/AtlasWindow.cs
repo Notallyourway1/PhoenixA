@@ -262,7 +262,13 @@ namespace PhoenixSky
 
         static void ShowOnMap(CelestialBody body)
         {
-            if (HighLogic.LoadedSceneIsFlight && !MapView.MapIsEnabled) MapView.EnterMapView();
+            // opened only to be turned to the world at once: no moving out for the craft first (MapOpens)
+            if (HighLogic.LoadedSceneIsFlight && !MapView.MapIsEnabled)
+            {
+                MapOpens.Holding = true;
+                try { MapView.EnterMapView(); }
+                finally { MapOpens.Holding = false; }
+            }
             if (PlanetariumCamera.fetch != null && body.MapObject != null) PlanetariumCamera.fetch.SetTarget(body.MapObject);
         }
 

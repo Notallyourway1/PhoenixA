@@ -19,7 +19,7 @@ When updating, delete the old `GameData/PhoenixA` first.
 - [Singularity](https://spacedock.info/mod/2420/Singularity) (gravitational lensing)
 
 **Highly recommended**
-- [ScaledDecorator](https://spacedock.info/mod/3917/ScaledDecorator): particle jets and dust
+- [ScaledDecorator](https://spacedock.info/mod/3917/ScaledDecorator): particle dust around the black hole
 - [StellarEffects](https://github.com/KerbalMissile/StellarEffects/releases): a ray-traced disk, nebulae and more
 - [Scatterer](https://spacedock.info/mod/141/Scatterer), with a config pack such as StockScattererConfigs: skies and a sea
 - [Parallax Continued](https://github.com/Gameslinx/Parallax-Continued/releases), which needs
@@ -31,6 +31,8 @@ When updating, delete the old `GameData/PhoenixA` first.
 - [Firefly](https://github.com/M1rageDev/Firefly/releases): reentry plasma in the colours of each world's air
 - [Realistic Volumetric Aurorae](https://github.com/HereComesTheBoom69/KSP-Realistic-Volumetric-Aurorae/releases):
   auroras on the giants and living worlds
+- [Galactic Disk](https://github.com/Chitak985/GalacticDisk): with it the black hole, its jets and the stars stay in view
+  beside a wormhole; Singularity alone leaves out everything there that only glows
 
 ## Seeing it
 The surest places are the tracking station and orbit. From Kerbin it is in the southern sky: a bright core with
@@ -44,7 +46,7 @@ Your speed relative to the gate carries over to the other side.
 Each gate shows as a slowly beating point of its own colour from far off. Closer in, a rim of bent light frames the
 view of the other side, with gas spiralling down into it and sparks falling after.
 
-Every gate's name says where it leads.
+Every gate's name says where it leads. Career contracts never send you to one: there is nothing there to land on.
 
 | Gate | Where it is |
 |---|---|
@@ -56,7 +58,7 @@ Every gate's name says where it leads.
 | Vigilorn Gate (to Ignavar) | orbiting Vigilorn |
 
 Seven more gates in Ignavar's sky open one-way roads. Six visit three stars each; the Silver road visits the worlds
-closest to the black hole. Every road comes home:
+closest to the black hole and the broken one inside its disk. Every road comes home:
 
 | Gate at Ignavar | Road |
 |---|---|
@@ -66,7 +68,7 @@ closest to the black hole. Every road comes home:
 | Crimson Gate (360,000 km) | M2, M3, M4, back to Ignavar |
 | Jade Gate (400,000 km) | R1, R2, R3, back to Ignavar |
 | Violet Gate (440,000 km) | S5, W1, P1, back to Ignavar |
-| Silver Gate (480,000 km) | Vardusk, Thessryn, Ossuvar, Aubrin, back to Ignavar |
+| Silver Gate (480,000 km) | Vardusk, Thessryn, Ossuvar, Aubrin, Crevane, back to Ignavar |
 
 Each star's gate orbits it between its worlds, so you arrive in orbit round that star.
 
@@ -81,10 +83,12 @@ this off (`enabled = false`) or changes the strength. A mod that replaces CommNe
 To look around without flying: Alt+F12, Cheats, Set Orbit, and pick a body.
 
 ## Worlds round the black hole
-From the innermost outwards. The first six are reached by the Silver road, the others by the Ignavar Tour Gate.
+From the innermost outwards. The first eight are reached by the Silver road, the others by the Ignavar Tour Gate.
 
 | World | What it is |
 |---|---|
+| Crevane | inside the disk and coming apart: see below |
+| - Rhasken | the biggest piece it has lost, a splinter 36 km across that you can land on |
 | Vardusk | the bare iron core of a giant stripped by the black hole, one face always in the glare; the richest ore |
 | Thessryn | a small world of rock and ice boiling away, trailing a long tail |
 | Ossuvar | dark indigo giant torn open along its belts by glowing rifts |
@@ -99,8 +103,27 @@ From the innermost outwards. The first six are reached by the Silver road, the o
 | Cinerath | ash desert with a great rift |
 | Vigilorn | frozen outer world (outermost) |
 
-The six inner worlds circle at about 100 to 200 horizon radii, well outside the disk. Their science is worth half as
-much again. A kerbal can walk on any of them, though parts run hot in the glare. All have ore to mine except the giant.
+The six from Vardusk to Aubrin circle at about 100 to 200 horizon radii, well outside the disk. Science from all eight
+inner worlds is worth half as much again. A kerbal can walk on any of them, though parts run hot in the glare. All have
+ore to mine except the giant.
+
+### Crevane
+A planet that drifted into the accretion disk, 28 horizon radii from the black hole. The same side always faces the hole,
+and that side is gone: you look down through a wound 100 km deep at the molten heart. Fifteen huge pieces of crust hang
+beside it, forty more drift round the planet, and rocks, dust and glowing gas stream away to the hole and out behind.
+
+- **Getting there**: the last stop of the Silver road before it goes home.
+- **Heat**: nothing lives through the light inside the disk, but Crevane's cloud of rubble takes most of it. Within
+  8,000 km of the planet it is about as hot as on Vardusk; from there to 30,000 km the shade thins out to nothing.
+  Do not leave the cloud. (`shadeFull`, `shadeNone` and `shadeLeast` in `Configs/Sky.cfg`.)
+- **Landing**: most of the ground lies 120 km above the zero altitude the game shows, because heights count from the
+  bottom of the wound. Watch the radar altitude. There is no air.
+- **On the ground** (with Parallax Continued): slabs with glowing seams, lava in the chasms and in the heart, glass where
+  the melt splashed, stones that hang in the air, and spires split in two.
+- **The lava is hot**: about 950 K. A kerbal lasts about six minutes on it, crafts hold. The rest of the ground is safe.
+- **The pieces** cannot be landed on, except Rhasken: they fade as you come close, and you fly through them.
+- **Tremors** shake the camera lightly now and then while you are landed. `tremors = 0` in `Configs/Sky.cfg` turns them off, and the
+  game's own camera shake setting counts too.
 
 ## Stars of the nucleus
 33 stars, modelled on what is seen around real supermassive black holes. Each has its own face when you are close
@@ -108,10 +131,12 @@ enough to see it: granules and spot groups on stars like the Sun, a few huge boi
 blazing disk on the hot ones, all darker and redder towards the edge, and slowly turning. From the planets the
 distant ones show as coloured glints. Orbits are as slow as real ones.
 
-Up close a face is alive. A bright network creeps across it so that it seems to boil, light spills over its edge, and
-on the cooler stars a red fringe of small jets flickers there. Spot groups have dark half-shadows, arches of glowing
-gas stand from spot to spot, and now and then a flare blazes up and dies away. The magnetar shows the loops of its
-field turning with it and a beam from each magnetic pole.
+Up close a face is alive. Fine granules boil across the stars like the Sun, great soft cells glow and sink on the
+giants, light spills over the edge, and on the cooler stars a red fringe of small jets flickers there. Spots have a
+dark heart and a paler streaked border, with a fan of fine glowing arcs from one to the other; arches, low walls and
+leaning pillars of gas stand at the edge, and now and then a flare blazes up and dies away. The Wolf-Rayets and the
+luminous blue variable are wrapped in thick wind and have no sharp edge, and stars that spin fast are wider at the
+waist. The magnetar shows the loops of its field turning with it and a beam from each magnetic pole.
 
 The two close pairs trade gas. Where the winds of E1 and E1b run into each other stands a glowing, churning front,
 and X1b pours a stream of gas across to the black hole X1, which winds in round it.
@@ -194,31 +219,46 @@ tested by the author yet; reports are welcome on GitHub.
   PXA-X1 gets a small black hole, with short jets drawn by the plugin;
 - spinning beams and a magnetic field for the magnetar PXA-P1 (one turn in 3.76 s);
 - nebulae round PXA-V1 (two lobes), PXA-W1 (a ring holding its worlds) and PXA-G1 (a dust cocoon);
-- boiling-off tails on Ixmeru, Thessryn and the comet Skeldrin, and aurorae on Quillara and Aldwen.
+- boiling-off tails on Ixmeru, Thessryn and the comet Skeldrin, and aurorae on Quillara and Aldwen
+  (left to Realistic Volumetric Aurorae where that is installed too, so that no world has two).
+
+The plugin also draws the magnetar's beams and glare smaller as you come close, so that its sky stays dark, and turns
+those three tails to point away from their stars (versions 1.3 to 1.5 of Stellar Effects).
 
 ## With the visual mods installed
 Each of these loads only if its mod is there.
 - **Scatterer** (Configs/Scatterer*.cfg): a sky and glowing limb for every world with air (31 of them), each lit by
   its own star, seas on the living worlds and Nidelle, and eclipses from moons. It needs a Scatterer config pack, such
   as StockScattererConfigs. The first load after installing takes longer while Scatterer works out the new skies.
-- **blackrack's volumetric clouds, V5** (Configs/Clouds*.cfg): water weather over the living worlds (with silent
-  lightning over most), thin dust and ice over the cold ones, heavy overcast under the thick atmospheres, a deep banded
-  deck with drifting storms and lightning on every giant, and eclipse shadows. The free EVE draws only the flat layers.
-  The giants' decks show only in flight.
-- **Parallax Continued** (Configs/Parallax.cfg, Scatters.cfg): close-up terrain on all 59 worlds with ground, textured
+- **blackrack's volumetric clouds, V5** (Configs/Clouds*.cfg): water weather over the living worlds (turning storms
+  with their fronts, round storms with clear eyes, fields of small cloud, towering thunderheads and silent lightning
+  over most), dust walls and streaks over the cold ones, banded overcast under the thick atmospheres, a deep banded
+  deck with drifting storms and lightning on every giant, high wisps over all of them, and eclipse shadows. The free EVE
+  draws only the flat layers. The giants' decks show only in flight.
+  Under them there is weather (Configs/Weather.cfg): rain below the tall clouds of the living worlds and Nidelle, snow
+  towards their poles, dust storms on the cold deserts, falling ash and soot on Hethrin, Rukmar and Ghorran. It is
+  silent. To do without it, delete that file.
+- **Parallax Continued** (Configs/Parallax.cfg, Scatters.cfg): close-up terrain on all 61 worlds with ground, textured
   by height and slope, coloured by each world's own map, and each with a mix of ground no other world has. On it stand
   that world's own structures: basalt columns, chimneys, arches, crystal clusters, ice blades, rock spires and more,
-  with its own small stones underfoot, and trees, mushrooms and stranger plants on the living worlds. The large ones
-  are solid. If the frame rate drops, lower the scatter density in Parallax Continued's settings.
+  with its own small stones underfoot, and trees, mushrooms and stranger plants on the living worlds. They stand in
+  groups, with open ground between. Kilometres apart, and shaped differently on every world, stand far larger ones, 40
+  to 120 m tall: clusters of glassy crystal, geodes, arches, waves of stone, cubes of metal, a tree of three storeys.
+  The large ones are solid, and where such a top is flat enough you can land on it. If the frame rate drops, lower the
+  scatter density in Parallax Continued's settings.
 - **Firefly** (Configs/Firefly.cfg): orange-violet reentry in breathable air, rose in thin carbon dioxide, yellow in
   thick air, pink-violet on the giants.
 - **Realistic Volumetric Aurorae** (Configs/Aurora.cfg): auroras on the giants and the living worlds, brightest
-  under the red dwarfs.
+  under the red dwarfs. They drift and fold while you watch, and every three quarters of an hour or so a storm
+  brightens them and brings more ribbons.
+
 ## The jets
-Beyond the hole the jets flare out and then narrow to a cone, the one coming towards you is brighter than the one
-going away, their walls shine more than their middle and are full of twisting wisps, a knotted spine runs down the
-middle, patchy magnetic threads wind round them, blobs fly outwards past fixed shock spots, and gas flows back round
-the torn, filamented lobes. Looking straight down a jet it becomes a soft glow running out to its lobe.
+Beyond the hole the jets flare out and then narrow to a cone, pinching and swelling as they go. The one coming
+towards you is brighter than the one going away. Their walls shine more than their middle and are full of twisting
+wisps; a spine of bright beads winds unevenly down the middle, patchy magnetic threads wind round them, and blobs fly
+outwards past fixed shock spots. At its end each jet piles up into a lobe, a lumpy cloud thrown back towards the hole:
+white at its head, pink in the middle, dull red behind. Looking straight down a jet it becomes a soft glow running out
+to its lobe.
 
 With Stellar Effects, leave "jets" off for Phoenix A and PXA-X1 in its window: switched on, it draws a second jet over
 these. Its disk is painted late, so the plugin draws the jet on your side of the disk after it, and the other before.
@@ -226,13 +266,28 @@ these. Its disk is painted late, so the plugin draws the jet on your side of the
 ## Coronas and lens flares
 Every star in the nucleus has an animated corona of its own, by its kind and its name: long fine streamers on the
 hot stars, a spiral wind on the Wolf-Rayets, shells thrown off by the luminous blue variable, loops and slow plumes
-on the red giants, rings with each flash of the magnetar, a tight crown on the white dwarf. The two black holes
+on the red giants, rings with each flash of the magnetar, a tight crown on the white dwarf. Curtains of light
+stand among the rays, folded like an aurora's, and shade into another colour with height: violet over the blue stars, rose
+over the yellow ones, crimson over the red. Now and then a star erupts, in one of eight ways: a great rope of twisted gas
+rises with both feet still on the star and a bright front ahead of it, a loop lifts off and tears one leg free, a jet
+twists out near a pole, a bubble swells away round a dark hollow, blobs leave one after another, a spray or a column of
+gas falls back, or the whole thing stalls and rains down again. Each kind of star leans to its own. The two black holes
 carry a flickering knot of hot gas over and under their disks. Come close to a bright one and it flares in the
-lens (starburst, streak, ghost images, a faint rainbow ring); the rays and ring fade away once you are close enough to
-see its face. Planets and moons in the way hide it. Kerbol is untouched.
+lens (starburst, streak, ghost images, a faint rainbow ring). As you draw nearer, the rays and the ring fade and its face
+comes out of the glare little by little: white-hot at first, then in its own colours. Planets and moons in the way hide
+it. Kerbol is untouched.
 `coronaBrightness` and `flareBrightness` in `Configs/Sky.cfg` set their strength; 0 turns either off.
 `coronaBrightness` also sets the glow at a star's edge, its fringe, arches and flares, the magnetar's field and the gas
 between the close pairs.
+
+Not every star is a ball. The young blue ones turn so fast that they bulge at the waist, and three of them have thrown off
+a ring of glowing red gas. The close pair PXA-E1 and E1b pull each other egg-shaped, and the star that feeds PXA-X1 is drawn
+out to a tip, where its gas stream leaves it.
+
+## Lava that glows by night
+On eight molten worlds (Veshtal, Haskel, Azrik, Ixmeru, Hethrin, Rukmar, Calivarn and Vardusk) the lava lights the night
+side, dull red to orange, from far off and down to the ground, where it shines through the cracks underfoot.
+`Configs/Glow.cfg` sets how bright, world by world; 0 turns it off.
 
 ## Solar wind
 Every star blows a wind of its own: streaks of gas leaving it in all directions, gathered into spiral streams by the

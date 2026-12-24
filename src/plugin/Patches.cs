@@ -62,9 +62,13 @@ namespace PhoenixSky
         // Has "ours" run each time before that method: it can change the arguments (named __0, __1, ... by Harmony).
         public static void Before(MethodInfo method, Type from, string ours) { Add(method, from, ours, 1); }
 
+        // Has "ours" run after that method even if it, or another addition, threw.
+        public static void Finally(MethodInfo method, Type from, string ours) { Add(method, from, ours, 4); }
+
         static void Add(MethodInfo method, Type from, string ours, int where)
         {
             if (patch == null) FindHarmony();
+            if (where >= patch.GetParameters().Length) throw new Exception("another kind of Harmony");
             MethodInfo added = from.GetMethod(ours, BindingFlags.Static | BindingFlags.NonPublic);
             if (added == null) throw new Exception("no " + ours + " in " + from.Name);
             object[] parts = new object[patch.GetParameters().Length];

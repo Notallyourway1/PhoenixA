@@ -77,10 +77,53 @@ $glintOnly = @{ P1 = 200; X1 = 20 }
 $heatCap = @{ S1 = 10; S2 = 10; S3 = 10; S4 = 10; D1 = 10; D2 = 10; D3 = 10; D4 = 10; E1 = 10; E1b = 10; V1 = 10; M1 = 10; G1 = 10; X1b = 1 }
 # close pairs, set on the smaller star: whose wind its own runs into, or whom its gas pours onto
 $pairs = @{ E1b = "`tshockWith = PHA_E1`n"; X1b = "`tfeeds = PHA_X1`n" }
+# How often each star throws something off, after what is counted on real stars of its kind (docs\design.md says where each number
+# comes from, and which are only estimates): the days from one to the next, and how fast it leaves, in km/s. It has run out when it
+# is as far off as the plugin draws it. The outbursts of the fast turning B stars do not run out: they build up and fade, in as many
+# days as the third number says.
+$erupts = @{
+    # B stars: two outbursts a year, the later their type the fewer
+    S1 = @(160, 0, 80); S2 = @(160, 0, 80); S3 = @(240, 0, 80); S4 = @(160, 0, 80); S5 = @(1800, 0, 80); X1b = @(240, 0, 80)
+    # O stars: dense streams in the wind, a new one about as soon as the last has run out
+    D1 = @(1.4, 1000); D2 = @(2.3, 1000); E1 = @(1.9, 1000); E1b = @(2, 1000)
+    # Wolf-Rayet stars: a clump for each time the wind crosses the star's own radius
+    D3 = @(0.02, 2000); D4 = @(0.012, 2000)
+    # a luminous blue variable: a shell every four months
+    V1 = @(120, 200)
+    # giants: now and then a cloud from their magnetism, the most swollen ones a puff with every pulsation, a supergiant one in 14 years
+    K3 = @(2, 400); R1 = @(45, 90); R2 = @(290, 25); R3 = @(370, 20); C1 = @(360, 18); M1 = @(5100, 15)
+    # stars like the Sun: two or three a day; fewer the hotter they are
+    A1 = @(7, 450); F1 = @(0.8, 450); F2 = @(0.8, 450); Y1 = @(0.5, 450); Y2 = @(0.33, 450); K1 = @(0.4, 450); K2 = @(0.4, 450)
+    # red dwarfs: eight a day, and the restless one every hour; most of them fall back
+    M2 = @(0.04, 450); M3 = @(0.125, 450); M4 = @(0.125, 450)
+}
+# how far out the plugin draws them, in radii: 1.1 times the reach of the star's wind (src\plugin\SkyCorona.cs, WindReach)
+$windReach = @{ hot = 14; blue = 12; white = 9; yellow = 11; wolf = 18; variable = 14; orange = 10; ember = 10; red = 7; carbon = 8; supergiant = 8 }
+
+# The Sun every star is made from brings 600 km of air at thousands of degrees. The magnetar (1.5 km across) and the small
+# black hole (5.9 km) are far smaller than that air: a close pass was a fall through fire, and with their low space ending at
+# 40 km, inside it, nobody could ever be "in space near" them. Their air is switched off as Kopernicus reads it, with an
+# Atmosphere node; the template's removeAtmosphere is not used, as Kopernicus then takes the first AtmosphereFromGround of
+# the template's model, which the Sun may not have.
+$airless = @{ P1 = $true; X1 = $true }
+# Where low space ends round a star, when twice its radius (at least 20 km) will not do. The magnetar's light, at its true
+# strength, burns anything nearer than 860,000 km, so its low space reaches out to where a craft can live. The small black hole
+# gives no light, but it pulls so hard that an orbit 40 km up took a hundredth of a second and a pass less: nobody could ever do
+# anything "in space low" there. Half a million kilometres out one orbit takes nearly four hours. X1b, which circles it at two
+# million, keeps clear of that, and so does the worst of its light.
+$spaceLow = @{ P1 = 1e9; X1 = 5e8 }
 
 function N($v) { [string]::Format($inv, '{0:G7}', [double]$v) }
+# What falls on the worlds: half way from the star's own colour to white, as eyes get used to a lamp's. In its full colour a red
+# dwarf's light left nothing of a blue or green world but its red. The star itself keeps its colour, in the sky and close up.
+function Pale($colour) {
+    ($colour -split ',' | ForEach-Object { (0.5 + 0.5 * [double]::Parse($_, $inv)).ToString('0.###', $inv) }) -join ','
+}
+# The light by distance, in the star's own "au" (where it is as strong as Kerbol's at Kerbin). A true star's light falls with the
+# square of the distance, but what the eye makes of it falls far less: worlds at three to six of these are cold and dim, not black.
+# It has to be gone at eight, before it reaches the next star's worlds (tests\StarTests.cs).
 function Curve($au, $top) {
-    $keys = @(@(0, $top), @($au, (0.9 * $top)), @((3 * $au), (0.35 * $top)), @((8 * $au), 0))
+    $keys = @(@(0, $top), @($au, (0.92 * $top)), @((3 * $au), (0.70 * $top)), @((5 * $au), (0.50 * $top)), @((8 * $au), 0))
     $world = ($keys | ForEach-Object { "`t`t`t`t`tkey = $(N $_[0]) $(N $_[1]) 0 0" }) -join "`n"
     $scaled = ($keys | ForEach-Object { "`t`t`t`t`tkey = $(N ($_[0] / 6000)) $(N $_[1]) 0 0" }) -join "`n"
     return @($world, $scaled)
@@ -102,6 +145,7 @@ foreach ($s in $stars) {
     $curves = Curve $au 1.0
     $iva = Curve $au 0.9
     $light = $c[3]
+    $falls = Pale $light
     $alt = [Math]::Max([double]$radius, 20000)
     # 25 hours a turn, unless that would fling the star apart: a giant takes long enough that its equator moves at no
     # more than 0.3 of the speed that would tear it off
@@ -112,19 +156,23 @@ foreach ($s in $stars) {
                  A = 'white'; F = 'white'; G = 'yellow'; KD = 'orange'; MD = 'ember'; C = 'carbon' }[$col]
     if ($name -eq 'M1') { $corona = 'supergiant' }
     $warp = (@(0, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2) | ForEach-Object { N ($_ * $alt) }) -join ' '
+    # where "in space high" starts: a diameter up, but no more than half the way out of its reach (E1b and X1b have so little
+    # room round them that nobody could ever get there)
+    $high = if ($spaceLow.ContainsKey($name)) { $spaceLow[$name] } else { [Math]::Min(2 * $alt, 0.5 * ([double]$soi - [double]$radius)) }
+    $air = if ($airless.ContainsKey($name)) { "`t`tAtmosphere`n`t`t{`n`t`t`tenabled = false`n`t`t}`n" } else { '' }
     [void]$bodies.Append(@"
 	Body
 	{
 		name = PHA_$name
 		identifier = PhoenixA/PHA_$name
-		cacheFile = PhoenixA/Cache/PHA_$name.bin
+		cacheFile = PhoenixA/Cache/PHA_Ball.bin
 		requestedFlightGlobalsIndex = $index
 		Template
 		{
 			name = Sun
 			removeCoronas = true
 		}
-		Properties
+$air		Properties
 		{
 			displayName = PXA-$name^N
 			description = $text
@@ -141,7 +189,7 @@ foreach ($s in $stars) {
 				inSpaceLowDataValue = 14
 				inSpaceHighDataValue = 10
 				recoveryValue = 18
-				spaceAltitudeThreshold = $(N (2 * $alt))
+				spaceAltitudeThreshold = $(N $high)
 			}
 		}
 		Orbit
@@ -163,9 +211,9 @@ foreach ($s in $stars) {
 			fadeEnd = 0
 			Light
 			{
-				sunlightColor = $light,1
-				scaledSunlightColor = $light,1
-				IVASunColor = $light,1
+				sunlightColor = $falls,1
+				scaledSunlightColor = $falls,1
+				IVASunColor = $falls,1
 				ambientLightColor = 0.03,0.03,0.035,1
 				sunLensFlareColor = 0,0,0,1
 				givesOffLight = $(if ($gives) { 'true' } else { 'false' })
@@ -205,7 +253,14 @@ $($iva[0])
 
 "@)
     $glint = if ($glintOnly.ContainsKey($name)) { $glintOnly[$name] } else { $lum }
-    [void]$sky.Append("PHOENIX_STAR`n{`n`tbody = PHA_$name`n`tcolour = $light`n`tluminosity = $(N $glint)`n`tlook = $look`n`tcorona = $corona`n$($pairs[$name])}`n")
+    $rate = ''
+    if ($erupts.ContainsKey($name)) {
+        $every, $speed, $days = $erupts[$name]
+        # radii here are a tenth of the real ones
+        if (-not $days) { $days = (1.1 * $windReach[$corona] - 1) * 10 * [double]$radius / ($speed * 1000) / 86400 }
+        $rate = "`teruptsEvery = $(N $every)`n`teruptionLasts = $([string]::Format($inv, '{0:G4}', [double]$days))`n"
+    }
+    [void]$sky.Append("PHOENIX_STAR`n{`n`tbody = PHA_$name`n`tcolour = $light`n`tluminosity = $(N $glint)`n`tlook = $look`n`tcorona = $corona`n$rate$($pairs[$name])}`n")
     $index++
 }
 
@@ -238,7 +293,10 @@ Singularity:NEEDS[Singularity,KopernicusExpansion]
 	}
 }
 
-// How the PhoenixSky plugin draws each star from far away.
+// How the PhoenixSky plugin draws each star from far away. What it throws off keeps the pace of a real star of its kind:
+//   eruptsEvery      days from one to the next (0: it throws nothing off)
+//   eruptionLasts    days until one has run out, or faded
+// What is seen runs far faster, but as many are on their way out at a time as these two say, up to three.
 "@
 $text = "$header`n@Kopernicus:FOR[PhoenixA]:NEEDS[Singularity,KopernicusExpansion]`n{`n$($bodies.ToString().TrimEnd())`n}`n`n$tail`n$($sky.ToString())"
 [IO.File]::WriteAllText($out, ($text -replace "`r`n", "`n"), (New-Object Text.UTF8Encoding($false)))

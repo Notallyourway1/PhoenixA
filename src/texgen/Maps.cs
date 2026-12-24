@@ -33,6 +33,58 @@ namespace PhoenixTex
             z = c * Math.Sin(lon);
         }
 
+        // A map averaged down by a whole factor (1 gives it back as it is).
+        public static float[] Halved(float[] map, int width, int height, int factor)
+        {
+            if (factor <= 1) return map;
+            int w = width / factor, h = height / factor;
+            float[] small = new float[w * h];
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                {
+                    double sum = 0;
+                    for (int y = 0; y < factor; y++)
+                        for (int x = 0; x < factor; x++) sum += map[(j * factor + y) * width + i * factor + x];
+                    small[j * w + i] = (float)(sum / (factor * factor));
+                }
+            return small;
+        }
+
+        // Only what stands out from its surroundings: the map less itself smoothed over that many degrees. The far picture of a
+        // world is a ball with its ground already on it, a corner every 1.7 degrees. On most that is next to nothing; on one
+        // torn open it is steep, and normals with all of it once more turned whole slopes away from the light.
+        public static float[] Fine(float[] heights, int width, int height, double degrees)
+        {
+            float[] soft = (float[])heights.Clone(), next = new float[heights.Length];
+            for (int pass = 0; pass < 2; pass++)
+            {
+                System.Threading.Tasks.Parallel.For(0, height, delegate(int j)
+                {
+                    double lat = Math.PI / 2 - (j + 0.5) / height * Math.PI;
+                    int reach = (int)Math.Min(width / 4, Math.Max(1, degrees / 360 * width / 2 / Math.Max(0.02, Math.Cos(lat)) + 0.5));
+                    double sum = 0;
+                    for (int k = -reach; k <= reach; k++) sum += soft[j * width + (k + width) % width];
+                    for (int i = 0; i < width; i++)
+                    {
+                        next[j * width + i] = (float)(sum / (2 * reach + 1));
+                        sum += soft[j * width + (i + reach + 1) % width] - soft[j * width + (i - reach + width) % width];
+                    }
+                });
+                int down = (int)Math.Max(1, degrees / 180 * height / 2 + 0.5);
+                System.Threading.Tasks.Parallel.For(0, width, delegate(int i)
+                {
+                    for (int j = 0; j < height; j++)
+                    {
+                        double sum = 0;
+                        for (int k = -down; k <= down; k++) sum += next[Math.Max(0, Math.Min(height - 1, j + k)) * width + i];
+                        soft[j * width + i] = (float)(sum / (2 * down + 1));
+                    }
+                });
+            }
+            for (int k = 0; k < soft.Length; k++) soft[k] = heights[k] - soft[k];
+            return soft;
+        }
+
         // Tangent-space normals in the layout KSP's shaders unpack: x in alpha, y in green, red full.
         public static byte[] NormalMap(float[] heights, int width, int height, double deformity, double radius, double strength)
         {

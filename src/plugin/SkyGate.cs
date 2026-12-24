@@ -13,6 +13,66 @@ namespace PhoenixSky
         public ISkyMesh Motes;      // soft dot: the falling sparks
     }
 
+    // Drawing a wormhole's picture draws the one it shows as well, and so on round a ring (LensViews). This counts how
+    // deep that has gone, and says where this pack's gates stop.
+    public sealed class ViewDepth
+    {
+        public const int Seen = 2;          // the gate's own picture and the one it looks out of
+        int level;
+        bool holding;
+
+        // Asked before a picture is drawn. ours: it is one of this pack's; the first one asked decides for all that follow
+        // from it. False: leave it. True: draw it, and call Leave when done.
+        public bool Enter(bool ours)
+        {
+            if (level == 0) holding = ours;
+            if (holding && level >= Seen) return false;
+            level++;
+            return true;
+        }
+
+        public void Leave()
+        {
+            if (level > 0) level--;
+        }
+    }
+
+    // A gate sends a craft on once it climbs away without the mark of having come through. A craft from a save, a kerbal who
+    // has stepped out and a piece that has parted carry no mark, and were sent straight back. Each one taken over beside a
+    // gate is looked at here once a frame until it is known whether it has been through.
+    public sealed class GateMark
+    {
+        // leave the gate to it; hold the gate back for now; mark the craft as through
+        public enum Say { Nothing, Wait, Mark }
+        bool watching, known;
+        int way;
+
+        // through: it is known to have come through, from its save or from the craft it left
+        public void TakenOver(bool through)
+        {
+            watching = true;
+            known = through;
+            way = 0;
+        }
+
+        public void Forget() { watching = false; }
+
+        // along: above 0 while it climbs away from the gate, below 0 while it falls towards it. A craft that climbs has been
+        // through already, as a gate takes them at their lowest. Asked twice: a new craft's first orbit may be from before.
+        public Say Look(double along)
+        {
+            if (!watching) return Say.Nothing;
+            int now = along > 0 ? 1 : along < 0 ? -1 : 0;
+            if (!known && (now == 0 || now != way))
+            {
+                way = now;
+                return Say.Wait;
+            }
+            watching = false;
+            return known || now > 0 ? Say.Mark : Say.Nothing;
+        }
+    }
+
     public static class SkyGate
     {
         public const int Around = 180, ArmPoints = 72, Arms = 5, BackArms = 3, Sparks = 84, Trail = 8, Threads = 3, ThreadPoints = 160;
@@ -36,6 +96,27 @@ namespace PhoenixSky
         public static double Lens(double gravity, double meshScale)
         {
             return Math.Abs(meshScale) * Math.Sqrt(Math.Abs(gravity)) * 120 * SkyMath.MetresPerScaledUnit;
+        }
+
+        // A gate's lens is drawn wider than its window needs, so that its edge does not show (scaleEnclosingMesh, 0.8).
+        // How near a gate has to be for its map to be kept still goes by the narrower lens it had (0.3): going by the
+        // wider one, gates more than twice as far off would each hold a map of over 100 MB. radius and the result are
+        // in the scaled space's units; a lens that is no gate keeps its own.
+        public static double KeptRadius(double radius, double gravity, bool gate)
+        {
+            return gate ? Math.Min(radius, Lens(gravity, 0.3) / SkyMath.MetresPerScaledUnit) : radius;
+        }
+
+        // The first distance from this one upwards that is not in the list yet, a single-precision step at a time (LensStack).
+        // Not a number and infinity have no next step: they are given back.
+        public static float FreeDistance(float distance, System.Collections.IDictionary taken)
+        {
+            for (int i = 0; i < 1000 && taken.Contains(distance); i++)
+            {
+                if (float.IsNaN(distance) || float.IsInfinity(distance) || distance < 0) break;
+                distance = BitConverter.ToSingle(BitConverter.GetBytes(BitConverter.ToInt32(BitConverter.GetBytes(distance), 0) + 1), 0);
+            }
+            return distance;
         }
 
         // The surround is drawn in front of the lens's sphere, so that the sphere cannot hide it: everything is
@@ -73,13 +154,76 @@ namespace PhoenixSky
         // woken well before Singularity wants it, and not let go again until it is well under that
         public static bool LensNear(double pixels, bool wasNear) { return pixels > (wasNear ? 0.25 : 0.5); }
 
-        // A lens needs its own map while it is near, and so does the one a near lens shows the inside of
-        // (looksInto[i]: which lens that is, or -1).
-        public static void MapsWanted(bool[] near, int[] looksInto, bool[] wanted)
+        // ---- what a lens looks at (LensSight) ----
+
+        // Singularity's lens looks at the live picture of the sky only from farther off than four times its core's radius.
+        // Nearer, all it has is a picture taken from its own middle, without what this plugin draws: some 77 km from a gate
+        // the stars, the jets and the black hole went out. The core is exactly as big as the ring on which light goes round,
+        // and all that comes inside that ring falls in anyway, so with a smaller core the window keeps its size. A little
+        // over four, for the lens reckons in single precision. own, away: in the scaled space's units.
+        const double LensLooksFrom = 4.04;
+
+        public static double LensCore(double own, double away)
+        {
+            return away > 0 && !double.IsInfinity(away) ? Math.Min(own, away / LensLooksFrom) : own;
+        }
+
+        // Is the lens big enough on screen (LensPixels) for what it shows to matter? And for the picture taken from its own
+        // middle, which it needs for all it bends in from beside and behind the view?
+        public static bool LensShows(double pixels, bool did) { return pixels > (did ? 2 : 3); }
+        public static bool LensLooksRound(double pixels, bool did) { return pixels > (did ? 18 : 24); }
+
+        // StellarEffects switches off all there is on a body it paints a hole at (hideBody, on unless its config says otherwise)
+        // while that is on screen: the lens there is on only when nobody can see it.
+        public static bool LensCovered(string hideBody)
+        {
+            bool hides;
+            return !bool.TryParse(hideBody, out hides) || hides;
+        }
+
+        // That picture is taken one side a frame. It will do for a lens that grows into view; one that is there from one frame to
+        // the next, as when a craft comes out of it, would show sides of two skies side by side: all six are taken at once.
+        public static bool LensAllAtOnce(double pixels, bool did, bool does) { return does && !did && pixels > 100; }
+
+        // Singularity's own lens takes all that has nothing solid behind it for empty sky, and where its own picture is not
+        // black, shows that instead of the galaxy: a glow in there would only punch a hole. GalacticDisk swaps the shader for
+        // one that lays the glows over the galaxy.
+        public static bool LensKeepsGlows(string shader) { return shader != null && shader != "Singularity/BlackHoleAccretionDisk"; }
+
+        // Finds what each lens that matters looks into (shown(i), asked of the game; -1 for nothing): the near ones, and, where
+        // the drawing goes on round a ring, every one it leads to. looksInto comes in all -1.
+        public static void Trace(bool[] near, int[] looksInto, Func<int, int> shown, bool oneDeep)
+        {
+            for (int i = 0; i < near.Length; i++)
+            {
+                if (!near[i]) continue;
+                for (int j = i; j >= 0 && looksInto[j] < 0; j = looksInto[j])
+                {
+                    looksInto[j] = shown(j);
+                    if (oneDeep) break;
+                }
+            }
+        }
+
+        // A lens needs its own map while it is near, and so does the one a near lens shows the inside of (looksInto[i]: which
+        // lens that is, or -1). Singularity draws that one's map by drawing its own partner's too (UpdateTargetWormhole), and
+        // so on round a ring of one-way gates: every map along the way is drawn each frame, so every one is kept. One let go
+        // would only be made again by the next frame's drawing, a hundred megabytes at a time. oneDeep: LensViews has stopped
+        // that drawing after the one a near lens shows, and the rest of the ring may go.
+        public static void MapsWanted(bool[] near, int[] looksInto, bool[] wanted, bool oneDeep = false)
         {
             for (int i = 0; i < near.Length; i++) wanted[i] = near[i];
             for (int i = 0; i < near.Length; i++)
-                if (near[i] && looksInto[i] >= 0) wanted[looksInto[i]] = true;
+            {
+                if (!near[i]) continue;
+                // a lens already wanted has had (or will have) the rest of its road followed: each step marks a new one
+                if (oneDeep)
+                {
+                    if (looksInto[i] >= 0 && looksInto[i] < wanted.Length) wanted[looksInto[i]] = true;
+                    continue;
+                }
+                for (int j = looksInto[i]; j >= 0 && j < wanted.Length && !wanted[j]; j = looksInto[j]) wanted[j] = true;
+            }
         }
 
         // The beacon fades as the mouth grows big enough to have a shape, and is not shown from another system:

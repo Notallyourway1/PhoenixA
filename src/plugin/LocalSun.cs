@@ -77,8 +77,8 @@ namespace PhoenixSky
         // So whenever the star in charge is one of this pack's, it is the heat code's sun as well, and its light is right
         // wherever the craft is. Kopernicus adds all the others, Kerbol too.
         //
-        // The game's code asks one thing of its sun. For a world with air (Kerbol, Phoenix A and every star of this pack have
-        // one too) it looks for the one of that world and the worlds it goes round, in turn, that goes round the sun, and reads
+        // The game's code asks one thing of its sun. For a world with air (Kerbol, Phoenix A and nearly every star of this pack
+        // have it too) it looks for the one of that world and the worlds it goes round, in turn, that goes round the sun, and reads
         // its orbit. A sun that is none of these leads it up to Kerbol, which has no orbit, and it throws, and the craft's
         // physics step with it. So the star in charge is lent only to a world that goes round it; otherwise Kerbol stands in,
         // with the light of the star in charge. Where that star is the nearer of the two, as Kopernicus picks it in Kerbol's own

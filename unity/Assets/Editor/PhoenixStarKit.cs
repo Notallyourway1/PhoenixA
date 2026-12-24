@@ -13,6 +13,7 @@ using UnityEngine.Rendering;
 public static class PhoenixStarKit
 {
     const string Source = "Assets/Shaders/PhoenixStar.shader";
+    const string Glow = "Assets/Shaders/PhoenixGlow.shader";        // the light of molten ground: the same bundle
     const string BundleName = "phoenixa-stars";
     const double Radius = 1e9;
 
@@ -28,6 +29,8 @@ public static class PhoenixStarKit
         string root = Argument("phoenixOut", "Assets/Bundles/Stars");
         Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(Source);
         if (shader == null || !shader.isSupported) throw new Exception("PhoenixStar.shader did not compile; read the log for 'Shader error'");
+        Shader glow = AssetDatabase.LoadAssetAtPath<Shader>(Glow);
+        if (glow == null || !glow.isSupported) throw new Exception("PhoenixGlow.shader did not compile; read the log for 'Shader error'");
 
         Platform[] platforms =
         {
@@ -46,7 +49,7 @@ public static class PhoenixStarKit
             PlayerSettings.SetGraphicsAPIs(p.Target, p.Apis);
             string dir = root + "/" + p.Name;
             Directory.CreateDirectory(dir);
-            AssetBundleBuild[] builds = { new AssetBundleBuild { assetBundleName = BundleName, assetNames = new[] { Source } } };
+            AssetBundleBuild[] builds = { new AssetBundleBuild { assetBundleName = BundleName, assetNames = new[] { Source, Glow } } };
             BuildPipeline.BuildAssetBundles(dir, builds, BuildAssetBundleOptions.ForceRebuildAssetBundle, p.Target);
             if (!File.Exists(dir + "/" + BundleName)) throw new Exception("no bundle for " + p.Name);
             Debug.Log("[PhoenixStarKit] BUILT " + p.Name);
@@ -107,11 +110,32 @@ public static class PhoenixStarKit
             case "yellow": return new Rgba(1f, 0.90f, 0.70f, 1f);
             case "orange": return new Rgba(1f, 0.72f, 0.40f, 1f);
             case "ember": return new Rgba(1f, 0.56f, 0.30f, 1f);
+            case "dust": return new Rgba(1f, 0.42f, 0.26f, 1f);
             case "red":
             case "supergiant": return new Rgba(1f, 0.50f, 0.24f, 1f);
             case "carbon": return new Rgba(1f, 0.34f, 0.14f, 1f);
-            default: return new Rgba(0.92f, 0.95f, 1f, 1f);
+            case "white": return new Rgba(1f, 0.95f, 0.86f, 1f);
+            default: return new Rgba(0.87f, 0.91f, 1f, 1f);
         }
+    }
+
+    // The colour a star of the pack has in the game, from its settings; for any other name, that of its kind. Drawn in its
+    // kind's colour here, a paler one looked fine and came out burnt white in the game.
+    static Rgba Colour(string source, string name, string kind)
+    {
+        if (!name.StartsWith("PHA_")) return Tint(kind);
+        string body = null;
+        foreach (string line in File.ReadAllLines(Path.Combine(source, "GameData/PhoenixA/Configs/Stars.cfg")))
+        {
+            string[] p = line.Split('=');
+            if (p.Length != 2) continue;
+            if (p[0].Trim() == "body") body = p[1].Trim();
+            if (p[0].Trim() != "colour" || body != name) continue;
+            string[] c = p[1].Split(',');
+            return new Rgba(float.Parse(c[0], CultureInfo.InvariantCulture), float.Parse(c[1], CultureInfo.InvariantCulture),
+                            float.Parse(c[2], CultureInfo.InvariantCulture), 1f);
+        }
+        throw new Exception("no star " + name + " in Stars.cfg");
     }
 
     static Vector4 V4(float[] a) { return new Vector4(a[0], a[1], a[2], a[3]); }
@@ -128,36 +152,44 @@ public static class PhoenixStarKit
         made.Add(material);
     }
 
-    // one layer of the geometry the plugin builds, with the game's kind of particle shader
-    static void Layer(RecordingMesh r, Texture2D texture, int queue, List<UnityEngine.Object> made)
+    // One layer of the geometry the plugin builds, with the game's kind of particle shader. order: where the star is, for gas: what of
+    // it is behind the star is painted before its face, as in the game (SkyLayer).
+    static void Layer(RecordingMesh r, Texture2D texture, int queue, List<UnityEngine.Object> made, StarOrder order = null)
     {
         made.Add(texture);
         if (r.Quads.Count == 0) return;
-        Vector3[] vertices = new Vector3[r.Positions.Count];
-        Color[] colours = new Color[r.Positions.Count];
-        Vector2[] uvs = new Vector2[r.Positions.Count];
-        for (int i = 0; i < vertices.Length; i++)
-        {
-            vertices[i] = At(r.Positions[i]);
-            colours[i] = new Color(r.Colours[i].r, r.Colours[i].g, r.Colours[i].b, r.Colours[i].a);
-            uvs[i] = new Vector2(r.Us[i], r.Vs[i]);
-        }
         List<int> triangles = new List<int>();
         foreach (int[] q in r.Quads) triangles.AddRange(new[] { q[0], q[2], q[1], q[1], q[2], q[3] });
-        Mesh mesh = new Mesh();
-        mesh.indexFormat = IndexFormat.UInt32;
-        mesh.vertices = vertices;
-        mesh.colors = colours;
-        mesh.uv = uvs;
-        mesh.triangles = triangles.ToArray();
-        mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
+        if (order == null) order = new StarOrder();         // no star: all in one part
+        order.Sort(r.Positions, triangles);
+        Vector3[] vertices = new Vector3[r.Positions.Count + order.CopyOf.Count];
+        Color[] colours = new Color[vertices.Length];
+        Vector2[] uvs = new Vector2[vertices.Length];
+        for (int k = 0; k < vertices.Length; k++)
+        {
+            int copy = k - r.Positions.Count, i = copy < 0 ? k : order.CopyOf[copy];
+            vertices[k] = At(r.Positions[i]);
+            colours[k] = new Color(r.Colours[i].r, r.Colours[i].g, r.Colours[i].b, r.Colours[i].a * (copy < 0 ? 1 : order.CopyShare[copy]));
+            uvs[k] = new Vector2(r.Us[i], r.Vs[i]);
+        }
         Shader add = Shader.Find("Legacy Shaders/Particles/Additive");
         if (add == null) throw new Exception("no additive particle shader in this Unity");
-        Material m = new Material(add);
-        m.mainTexture = texture;
-        m.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f));
-        m.renderQueue = queue;
-        Show(mesh, m, made);
+        for (int part = 0; part <= StarOrder.Places; part++)
+        {
+            if (order.Parts[part].Count == 0) continue;
+            Mesh mesh = new Mesh();
+            mesh.indexFormat = IndexFormat.UInt32;
+            mesh.vertices = vertices;
+            mesh.colors = colours;
+            mesh.uv = uvs;
+            mesh.triangles = order.Parts[part].ToArray();
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
+            Material m = new Material(add);
+            m.mainTexture = texture;
+            m.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f));
+            m.renderQueue = part < StarOrder.Places ? StarOrder.Behind(part) : queue;
+            Show(mesh, m, made);
+        }
     }
 
     static void Scene(string pose, Shader shader, string source, double aspect, List<UnityEngine.Object> made)
@@ -168,7 +200,7 @@ public static class PhoenixStarKit
         float flare = p.Length > 4 ? float.Parse(p[4], CultureInfo.InvariantCulture) : 0f;
 
         GlowStyle style = GlowStyles.For(kind, name);
-        Rgba tint = Tint(kind);
+        Rgba tint = Colour(source, name, kind);
         double tan = Math.Tan(30 * Math.PI / 180);
         Vec3d rel = new Vec3d(-0.2 * tan, 0.08 * tan, 1).Normalized * (away * Radius);
         Vec3d pole = new Vec3d(0.25, 1, -0.3).Normalized, north = new Vec3d(0, 1, 0), right, up;
@@ -177,49 +209,66 @@ public static class PhoenixStarKit
         double angle = Math.Asin(Math.Min(1.0, 1 / away));
         bool faced = style.Surface != SkySurface.None && angle > 0.0012;
         StarUniforms u = new StarUniforms();
-        if (faced && StarImpostor.Fill(u, rel, north, pole, Radius, style, tint, seconds, 1f, 1f))
+        // as in the game: a star without a face of its own (the magnetar) has its light from the shader too
+        // and as far as it glares in the lens, its face is burnt out from afar
+        double dazzle = SkyFlare.Dazzle(SkyFlare.Size(Radius, rel.Length, tan), flare);
+        bool shaded = (faced || style.Surface == SkySurface.None && kind != "hole") && StarImpostor.Fill(u, rel, north, pole, Radius, style, tint, seconds, faced ? 1f : 0f, 1f, dazzle);
+        StarOrder order = new StarOrder();
+        if (shaded && faced) order.Add(rel, Radius, 0);
+        for (int turn = 1; shaded && turn <= (faced ? 2 : 1); turn++)       // the light round it, then its face: the gas behind it goes in between
         {
             Mesh quad = new Mesh();
             Vector3[] corners = new Vector3[4];
             Vector2[] looks = new Vector2[4];
+            double half = turn == 1 ? u.Tan : StarImpostor.FaceTan(u);
             for (int i = 0; i < 4; i++)
             {
-                corners[i] = At(StarImpostor.Corner(u, i));
-                looks[i] = new Vector2((float)((i % 2 == 0 ? -1 : 1) * u.Tan), (float)((i < 2 ? -1 : 1) * u.Tan));
+                corners[i] = At(StarImpostor.Corner(u, i, half));
+                looks[i] = new Vector2((float)((i % 2 == 0 ? -1 : 1) * half), (float)((i < 2 ? -1 : 1) * half));
             }
             quad.vertices = corners;
             quad.uv = looks;
             quad.triangles = new[] { 0, 2, 1, 1, 2, 3 };
             quad.bounds = new Bounds(Vector3.zero, Vector3.one * 1e6f);
             Material m = new Material(shader);
-            string[] names = { "_Colour", "_Tint", "_Shape", "_Face", "_Corona", "_Motion", "_Skins", "_East", "_Pole", "_Front" };
-            float[][] values = { u.Colour, u.Tint, u.Shape, u.Face, u.Corona, u.Motion, u.Skins, u.East, u.Pole, u.Front };
+            string[] names = { "_Colour", "_Tint", "_Shape", "_Face", "_Corona", "_Motion", "_Skins", "_East", "_Pole", "_Front", "_Grain", "_Marks",
+                               "_Veil", "_Spun", "_Pull" };
+            float[][] values = { u.Colour, u.Tint, u.Shape, u.Face, u.Corona, u.Motion, u.Skins, u.East, u.Pole, u.Front, u.Grain, u.Marks, u.Veil, u.Spun, u.Pull };
             for (int i = 0; i < names.Length; i++) m.SetVector(names[i], V4(values[i]));
             Vector4[] spots = new Vector4[StarUniforms.MostSpots];
             for (int i = 0; i < spots.Length; i++) spots[i] = V4(u.Spot[i]);
             m.SetVectorArray("_Spot", spots);
             m.SetFloat("_SpotCount", u.SpotCount);
-            m.renderQueue = 2493;
+            m.SetFloat("_Shear", u.Shear);
+            m.SetFloat("_Part", turn);
+            m.SetFloat("_Behind", turn == 2 ? (float)StarImpostor.Behind(u, 1e12) : 0);
+            m.SetVector("_Other", Vector4.zero);                // one star: its light in one go
+            m.renderQueue = turn == 1 ? StarOrder.Light(0) : StarOrder.Face(0);
             Show(quad, m, made);
         }
 
-        RecordingMesh rays = new RecordingMesh(), wisps = new RecordingMesh(), loops = new RecordingMesh(), rim = new RecordingMesh();
-        SkyCorona.Draw(rays, wisps, loops, rel, right, up, Radius, style, tint, seconds, 1f, !faced);
+        RecordingMesh rays = new RecordingMesh(), wisps = new RecordingMesh(), loops = new RecordingMesh(), rim = new RecordingMesh(), gas = new RecordingMesh();
+        SkyCorona.Draw(rays, wisps, loops, rel, right, up, pole, Radius, style, tint, seconds, 1f, !shaded);
         if (faced)
         {
             SkyActivity.Arches(loops, rel, pole, Radius, style, tint, seconds, 1f);
-            SkyActivity.Flares(rim, loops, rel, pole, Radius, style, tint, seconds, 1f);
+            SkyActivity.Flares(loops, rel, pole, Radius, style, tint, seconds, 1f);
         }
-        RecordingMesh streaks = new RecordingMesh(), puffs = new RecordingMesh(), bands = new RecordingMesh();
-        SkyWind.Draw(streaks, puffs, rel, pole, new Vec3d(1, 0, 0), Radius, style, tint, seconds, 1f, bands);
+        if (kind == "magnetar")
+        {
+            if (!shaded) SkyActivity.Halo(rim, rel, Radius, style, tint, seconds, 1f);
+            SkyActivity.Magnet(gas, loops, rel, pole, new Vec3d(1, 0, 0), Radius, style, tint, seconds, 1f);
+        }
+        RecordingMesh streaks = new RecordingMesh(), puffs = new RecordingMesh();
+        SkyWind.Draw(streaks, puffs, rel, pole, new Vec3d(1, 0, 0), Radius, style, tint, seconds, 1f);
 
-        Layer(rim, SkyArt.White(), 2496, made);
-        Layer(loops, SkyArt.Glow(), 2496, made);
-        Layer(bands, SkyArt.Trail(), 2496, made);
-        Layer(streaks, SkyArt.Glow(), 2496, made);
-        Layer(puffs, SkyArt.Puff(), 2496, made);
-        Layer(rays, SkyArt.Rays(), 2496, made);
-        Layer(wisps, SkyArt.Wisp(), 2496, made);
+        Layer(rim, SkyArt.White(), StarOrder.Front, made, order);
+        Layer(loops, SkyArt.Glow(), StarOrder.Front, made, order);
+        Layer(gas, SkyArt.Fibre(), StarOrder.Front, made, order);
+        Layer(streaks, SkyArt.Glow(), StarOrder.Front, made, order);
+        Layer(puffs, SkyArt.Puff(), StarOrder.Front, made, order);
+        Layer(rays, SkyArt.Rays(), StarOrder.Front, made, order);
+        Layer(wisps, SkyArt.Wisp(), StarOrder.Front, made, order);
 
         if (flare > 0)
         {

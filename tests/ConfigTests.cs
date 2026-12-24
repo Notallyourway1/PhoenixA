@@ -139,7 +139,7 @@ public static class ConfigTests
                 if (top.Name.StartsWith("@Kopernicus"))
                     foreach (CfgNode b in top.Nodes)
                         if (b.Name == "Body") d.Add(b.Value("name"), b);     // Add throws on duplicates
-        Check.True(d.Count == 140, "140 bodies, got " + d.Count);
+        Check.True(d.Count == 143, "143 bodies, got " + d.Count);
         return d;
     }
 
@@ -179,6 +179,17 @@ public static class ConfigTests
         }
     }
 
+    // Saves know a world and a gate by its number: what V0.4.1 had keeps the numbers it had there.
+    public static void WhatWasReleasedKeepsItsNumbers()
+    {
+        Dictionary<string, CfgNode> bodies = Bodies();
+        string[] roads = { "Azure,A1,F1,F2", "Gold,Y1,Y2,K1", "Amber,K2,K3,C1", "Crimson,M2,M3,M4", "Jade,R1,R2,R3", "Violet,S5,W1,P1", "Silver,Vardusk,Thessryn,Ossuvar,Aubrin" };
+        int number = 7420;
+        foreach (string gate in string.Join(",", roads).Split(','))
+            Check.True((int)bodies["PHA_Gate" + gate].Number("requestedFlightGlobalsIndex") == number, gate + " gate has the number " + number++);
+        Check.True((int)bodies["PHA_GateCrevane"].Number("requestedFlightGlobalsIndex") == 7460, "the gate that came later has one of its own");
+    }
+
     // The game keeps each world's shape, as seen from space, in the file its config names, and goes on using it whatever
     // happens to the ground. The name has to follow the ground, or an update shows the old world from orbit.
     public static void EachWorldsSavedShapeIsNamedAfterItsGround()
@@ -187,26 +198,55 @@ public static class ConfigTests
         List<string> wrong = new List<string>();
         foreach (KeyValuePair<string, CfgNode> b in Bodies())
         {
-            string file = b.Value.Value("cacheFile"), want = "PhoenixA/Cache/" + b.Key + ".bin";     // stars and giants are balls
+            string file = b.Value.Value("cacheFile"), want = Systems.BallFile;      // the stars and giants
             CfgNode mods = b.Value.Node("PQS") == null ? null : b.Value.Node("PQS").Node("Mods");
+            string from = b.Value.Node("Template").Value("name");
             if (b.Value.Node("Wormhole") != null)
+            {
                 Check.True(mods.Nodes.Count == 1 && mods.Node("VertexHeightOffset").Number("offset") == -7999 && Radius(b.Value) == 8000,
-                           b.Key + " is no longer the point that older versions saved for it: its file needs a new name");
-            else if (mods != null)
+                           b.Key + " is no longer the point that is saved for all gates: it needs a file of its own, or all of them a new name");
+                want = Systems.GateFile;
+            }
+            else if (mods == null)
+                Check.True(b.Value.Node("PQS") == null && (from == "Sun" || from == "Jool"), b.Key + " has ground, from " + from + " or its own, so it is no plain ball");
+            else
             {
                 solid++;
-                CfgNode map = mods.Node("VertexHeightMap"), fine = mods.Node("VertexSimplexHeight"), from = b.Value.Node("Template");
+                CfgNode map = mods.Node("VertexHeightMap16");
+                List<CfgNode> noise = mods.Nodes.FindAll(n => n.Name == "VertexSimplexHeight");
                 int haze = mods.Node("AerialPerspectiveMaterial") != null ? 1 : 0;      // colours far ground, shapes nothing
-                Check.True(mods.Nodes.Count == 3 + haze && mods.Node("VertexColorMap") != null, b.Key + ": something else shapes its ground, so it belongs in the name too");
-                bool sea = (from.Value("name") == "Laythe" || from.Value("name") == "Eve") && from.Value("removeOcean") != "true";
+                Check.True(noise.Count == 2 && mods.Nodes.Count == 4 + haze && mods.Node("VertexColorMap") != null,
+                           b.Key + ": something else shapes its ground, so it belongs in the name too");
+                CfgNode fine = noise[0], bumps = noise[1];
+                bool sea = (from == "Laythe" || from == "Eve") && b.Value.Node("Template").Value("removeOcean") != "true";
                 string[] shape = { b.Value.Node("Properties").Value("radius"), sea ? "sea" : "dry", map.Value("offset"), map.Value("deformity"), fine.Value("deformity"),
-                                   fine.Value("frequency"), fine.Value("octaves"), fine.Value("persistence"), fine.Value("seed") };
+                                   fine.Value("frequency"), fine.Value("octaves"), fine.Value("persistence"), fine.Value("seed"),
+                                   bumps.Value("deformity"), bumps.Value("frequency"), bumps.Value("seed") };
                 want = Systems.CacheFile(b.Key, shape, File.ReadAllBytes(Path.Combine(TestPaths.Root, "GameData", map.Value("map"))));
             }
             if (file != want) wrong.Add(want);
         }
-        Check.True(solid == 59, "looked at " + solid + " solid worlds");
+        Check.True(solid == 61, "looked at " + solid + " solid worlds");
         Check.True(wrong.Count == 0, wrong.Count + " saved shapes are not named after the ground as it is now; cacheFile should be " + string.Join(", ", wrong.ToArray()));
+    }
+
+    // The game reads every saved shape at each start and holds on to it, and it was the same ball 46 times and the same
+    // point 35 times. No world may share its own: whichever came first would lend the others its ground.
+    public static void OnlyBodiesOfOneShapeShareASavedShape()
+    {
+        Dictionary<string, int> users = new Dictionary<string, int>();
+        foreach (CfgNode b in Bodies().Values)
+        {
+            int n;
+            users.TryGetValue(b.Value("cacheFile"), out n);
+            users[b.Value("cacheFile")] = n + 1;
+        }
+        foreach (KeyValuePair<string, int> f in users)
+        {
+            int may = f.Key == Systems.BallFile ? 46 : f.Key == Systems.GateFile ? 36 : 1;
+            Check.True(f.Value == may, f.Value + " bodies keep their shape in " + f.Key + ", not " + may);
+        }
+        Check.True(users.Count == 61 + 2, "63 files hold all shapes, not " + users.Count);
     }
 
     public static void AnyChangeOfTheGroundMakesANewSavedShape()
@@ -322,7 +362,7 @@ public static class ConfigTests
 
     public static void WorldsCarryTheirOwnNames()
     {
-        string wanted = "A1 Gate,Aldwen,Amber Gate,Arvund,Aubrin,Aubrin Gate,Azrik,Azure Gate,Belune,Brevane,Brisael,C1 Gate,Caddoc,Calivarn,Calivarn Gate,Cindrel,Cinerath,Cinerath Gate,Corrim,Corvenne,Crimson Gate,Dathe,Delvaro,Dreval,Duskel,Embrel,Enniv,F1 Gate,F2 Gate,Faruna,Gelumbra,Ghorran,Gold Gate,Gresk,Haskel,Hethrin,Hollin,Ignavar,Ignavar Home Gate,Ignavar Tour Gate,Irrel,Isarqe,Ixmeru,Jade Gate,K1 Gate,K2 Gate,K3 Gate,Kethra,Kovarre,Lumeth,M2 Gate,M3 Gate,M4 Gate,Maelith,Marwake,Maubrel,Morvath,Nemmuth,Nidelle,Nimbari,Nokta,Olvarre,Oriq,Ormune,Ossuvar,Ossuvar Gate,Ostrey,P1 Gate,PXA-A1,PXA-C1,PXA-D1,PXA-D2,PXA-D3,PXA-D4,PXA-E1,PXA-E1b,PXA-F1,PXA-F2,PXA-G1,PXA-K1,PXA-K2,PXA-K3,PXA-M1,PXA-M2,PXA-M3,PXA-M4,PXA-P1,PXA-R1,PXA-R2,PXA-R3,PXA-S1,PXA-S2,PXA-S3,PXA-S4,PXA-S5,PXA-V1,PXA-W1,PXA-X1,PXA-X1b,PXA-Y1,PXA-Y2,Pellorin,Penumel,Phoenix A,Phoenix A Gate,Quenby,Quillara,R1 Gate,R2 Gate,R3 Gate,Rukmar,S5 Gate,Scorvik,Silver Gate,Sivrane,Skeldrin,Skerrow,Solvash,Sorvaine,Thalquen,Thessryn,Thessryn Gate,Tolvane,Torvik,Vandrel,Vardusk,Vardusk Gate,Veshtal,Vigilorn,Vigilorn Gate,Violet Gate,Voshti,W1 Gate,Wenlo,Wyndrel,Y1 Gate,Y2 Gate,Yselde,Ysmere,Zephrine";
+        string wanted = "A1 Gate,Aldwen,Amber Gate,Arvund,Aubrin,Aubrin Gate,Azrik,Azure Gate,Belune,Brevane,Brisael,C1 Gate,Caddoc,Calivarn,Calivarn Gate,Cindrel,Cinerath,Cinerath Gate,Corrim,Corvenne,Crevane,Crevane Gate,Crimson Gate,Dathe,Delvaro,Dreval,Duskel,Embrel,Enniv,F1 Gate,F2 Gate,Faruna,Gelumbra,Ghorran,Gold Gate,Gresk,Haskel,Hethrin,Hollin,Ignavar,Ignavar Home Gate,Ignavar Tour Gate,Irrel,Isarqe,Ixmeru,Jade Gate,K1 Gate,K2 Gate,K3 Gate,Kethra,Kovarre,Lumeth,M2 Gate,M3 Gate,M4 Gate,Maelith,Marwake,Maubrel,Morvath,Nemmuth,Nidelle,Nimbari,Nokta,Olvarre,Oriq,Ormune,Ossuvar,Ossuvar Gate,Ostrey,P1 Gate,PXA-A1,PXA-C1,PXA-D1,PXA-D2,PXA-D3,PXA-D4,PXA-E1,PXA-E1b,PXA-F1,PXA-F2,PXA-G1,PXA-K1,PXA-K2,PXA-K3,PXA-M1,PXA-M2,PXA-M3,PXA-M4,PXA-P1,PXA-R1,PXA-R2,PXA-R3,PXA-S1,PXA-S2,PXA-S3,PXA-S4,PXA-S5,PXA-V1,PXA-W1,PXA-X1,PXA-X1b,PXA-Y1,PXA-Y2,Pellorin,Penumel,Phoenix A,Phoenix A Gate,Quenby,Quillara,R1 Gate,R2 Gate,R3 Gate,Rhasken,Rukmar,S5 Gate,Scorvik,Silver Gate,Sivrane,Skeldrin,Skerrow,Solvash,Sorvaine,Thalquen,Thessryn,Thessryn Gate,Tolvane,Torvik,Vandrel,Vardusk,Vardusk Gate,Veshtal,Vigilorn,Vigilorn Gate,Violet Gate,Voshti,W1 Gate,Wenlo,Wyndrel,Y1 Gate,Y2 Gate,Yselde,Ysmere,Zephrine";
         Dictionary<string, double> existing = Existing();
         List<string> names = new List<string>();
         foreach (CfgNode b in Bodies().Values)
@@ -403,6 +443,22 @@ public static class ConfigTests
         return d;
     }
 
+    // At 0.3 a gate's lens ended in a hard grey circle against the sky; at 0.8 the sky runs into it with no edge (seen in game).
+    // The Vigilorn gate hangs 260 km over its world. The check against the parent counts a lens at the radius Singularity
+    // reports, twice the ball it draws, so this one stays at 0.5 (no edge showed there).
+    public static void GateLensesReachFarEnoughToShowNoEdge()
+    {
+        int gates = 0;
+        foreach (KeyValuePair<string, CfgNode> lens in Singularity())
+        {
+            if (lens.Value.Value("wormholeTarget") == null) continue;
+            gates++;
+            double wanted = lens.Key == "PHA_GateVigilorn" ? 0.5 : 0.8;
+            Check.True(lens.Value.Number("scaleEnclosingMesh") >= wanted, lens.Key + " lens ends far enough out");
+        }
+        Check.True(gates == 36, "thirty-six gate lenses, got " + gates);
+    }
+
     public static void GatesPairUpAndTheTourLoopCloses()
     {
         Dictionary<string, CfgNode> bodies = Bodies();
@@ -424,7 +480,7 @@ public static class ConfigTests
             double parentRadius = bodies.ContainsKey(parent) ? Radius(bodies[parent]) : 600000;
             Check.True(reach < Sma(b.Value) - parentRadius, b.Key + " lensing does not cut into " + parent);
         }
-        Check.True(gates == 35, "thirty-five gates, got " + gates);
+        Check.True(gates == 36, "thirty-six gates, got " + gates);
         // the sky plugin dresses every one of them, and nothing else, in a colour of its own
         List<CfgNode> dressed = All("PHOENIX_GATE");
         Check.True(dressed.Count == gates, "a surround for each gate, got " + dressed.Count);
@@ -439,7 +495,7 @@ public static class ConfigTests
         // the six outer roads: each visits its three stars and comes home
         string[,] roads = { { "Azure", "PHA_A1,PHA_F1,PHA_F2" }, { "Gold", "PHA_Y1,PHA_Y2,PHA_K1" }, { "Amber", "PHA_K2,PHA_K3,PHA_C1" }, { "Crimson", "PHA_M2,PHA_M3,PHA_M4" },
                             { "Jade", "PHA_R1,PHA_R2,PHA_R3" }, { "Violet", "PHA_S5,PHA_W1,PHA_P1" },
-                            { "Silver", "PHA_Vardusk,PHA_Thessryn,PHA_Ossuvar,PHA_Aubrin" } };
+                            { "Silver", "PHA_Vardusk,PHA_Thessryn,PHA_Ossuvar,PHA_Aubrin,PHA_Crevane" } };
         for (int r = 0; r < roads.GetLength(0); r++)
         {
             string home = "PHA_Gate" + roads[r, 0], stop = home;
@@ -582,7 +638,7 @@ public static class ConfigTests
         {
             CfgNode b = bodies["PHA_" + w.Name];
             Check.Near(Radius(b), w.Radius, 1);
-            CfgNode height = b.Node("PQS").Node("Mods").Node("VertexHeightMap");
+            CfgNode height = b.Node("PQS").Node("Mods").Node("VertexHeightMap16");
             Check.Near(height.Number("deformity"), w.Deformity, 1);
             List<CfgNode> biomes = new List<CfgNode>();
             b.Node("Properties").Find("Biome", biomes);
@@ -595,7 +651,7 @@ public static class ConfigTests
                            w.Name + " biome " + expected.Name + " should be " + hex + ", got " + biomes[i].Value("color"));
             }
         }
-        CfgNode nest = bodies["PHA_Nidelle"].Node("PQS").Node("Mods").Node("VertexHeightMap");
+        CfgNode nest = bodies["PHA_Nidelle"].Node("PQS").Node("Mods").Node("VertexHeightMap16");
         Check.Near(nest.Number("offset"), -Worlds.NidelleSeaLevel * nest.Number("deformity"), 30);
     }
 

@@ -46,6 +46,27 @@ namespace PhoenixTex
             w.Add(Living(Rocky("Aubrin", "PhoenixA", "Temperate", 7417, 5501, 520000, 0.85, 6000, 6.05e15, 0, 42.9, 98, 0, 1.9, 38000,
                   "0.62,0.45,0.90,1", P(26, 26, 112, 162, 40, 150, 200, 112, 100, 116, 88, 116),
                   "A living world with deep blue seas and violet forests. The black hole and its disk hang in its sky."), 0.0, 250, 238, 255, true));
+
+            // 28 horizon radii out, inside the disk: a planet that is being torn apart (Shattered.cs), and the biggest piece it
+            // has lost. Its heights count from 80 km from its middle, deep under all of its ground, most of which lies at
+            // 200 km. One year of it is 45 of Kerbin's, and in that time the black hole wanders 43 degrees north and south over
+            // the locked face: the wound is where it stands in a game's first years, when it moves the least.
+            PlanetSpec crevane = Rocky("Crevane", "PhoenixA", "Shattered", 7418, 5601, Worlds.CrevaneCore * 1000, 0.78, Worlds.CrevaneReach * 1000,
+                  8.2712e14, 0, 42.7, 98, 0, 1.40, 0,
+                  "1.00,0.45,0.15,1", P(143, 149, 157, 210, 200, 192, 236, 82, 20, 255, 214, 116),
+                  "A planet that has drifted into the accretion disk and is being pulled to pieces. The side that faces the black hole is gone: what glows there is its molten heart. A cloud of its own rubble keeps the worst of the heat off.");
+            crevane.Ground = Worlds.CrevaneGround * 1000;
+            crevane.Turned = 90;
+            crevane.Width = 2048; crevane.Height = 1024;
+            w.Add(crevane);
+            PlanetSpec rhasken = Rocky("Rhasken", "PHA_Crevane", "Shard", 7419, 5701, Worlds.RhaskenCore * 1000, 0.035, Worlds.RhaskenReach * 1000,
+                  1.05e6, 0.004, 40.5, 98, 0, 2.6, 0,
+                  "0.85,0.60,0.45,1", P(146, 114, 86, 126, 82, 50, 236, 82, 20, 255, 214, 116),
+                  "The biggest piece Crevane has lost so far, a splinter with sharp edges and flat faces. On one of them lies what was once open country.");
+            rhasken.Width = 1024; rhasken.Height = 512;
+            rhasken.Ground = Worlds.RhaskenGround * 1000;
+            rhasken.Turned = 90;
+            w.Add(rhasken);
             return w.ToArray();
         }
     }

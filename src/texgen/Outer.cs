@@ -94,10 +94,11 @@ namespace PhoenixTex
             w.Add(Living(Rocky("Irrel", "PHA_K1", "Temperate", 7389, 4501, 520000, 0.86, 6200, 1.15 * au, 0.02, 99.5, 62, 100, 1.9, 28000,
                   "0.90,0.65,0.35,1", P(78, 46, 40, 224, 136, 18, 232, 170, 96, 136, 102, 80),
                   "A world in permanent autumn: its plants are orange and bronze under the orange sun."), 0.03, 250, 240, 228, true));
-            w.Add(Giant("Morvath", "PHA_K1", 7390, 6.0e6, 1.1, 3.0 * au, 0.03, 98.5, 58, 250, 4.0, 40000, "0.55,0.65,0.30,1",
+            // Morvath and Maelith get little light, or only red: brighter paint and half the haze of the others, or no bands show
+            w.Add(Veiled(Giant("Morvath", "PHA_K1", 7390, 6.0e6, 1.1, 3.0 * au, 0.03, 98.5, 58, 250, 4.0, 40000, "0.55,0.65,0.30,1",
                   4551, 12, 0.11, 1.05, "0.62,0.55,0.55,0.5", 0, 0,
-                  new int[] { 28, 40, 20, 66, 90, 40, 128, 146, 70, 214, 216, 150, 30, 36, 28, 244, 248, 196, 70, 80, 30 },
-                  "A giant in olive and straw, its storms curling in broad dark belts.", "twin spots"));
+                  new int[] { 46, 60, 32, 104, 134, 62, 172, 196, 94, 240, 240, 176, 42, 50, 36, 250, 252, 208, 98, 112, 46 },
+                  "A giant in olive and straw, its storms curling in broad dark belts.", "twin spots"), 0.03));
             w.Add(Rocky("Caddoc", "PHA_Morvath", "Carbon", 7391, 4601, 220000, 0.22, 3500, 8.0e7, 0.008, 98.5, 58, 0, 1.1, 0,
                   "0.55,0.45,0.40,1", P(86, 56, 36, 156, 116, 84, 236, 218, 188, 56, 34, 28),
                   "A sooty moon with frost gathered in its craters."));
@@ -174,10 +175,10 @@ namespace PhoenixTex
             w.Add(Thick(Rocky("Ghorran", "PHA_C1", "Carbon", 7409, 6301, 480000, 0.80, 6500, 1.2 * au, 0.04, 33, 275, 100, 3.1, 54000,
                   "0.65,0.45,0.30,1", P(82, 22, 8, 140, 48, 24, 238, 164, 96, 40, 8, 4),
                   "Soot falls like snow here, under a brown sky lit by a deep red giant star."), 150, 110, 82));
-            w.Add(Giant("Maelith", "PHA_C1", 7410, 9.0e6, 1.5, 3.0 * au, 0.03, 33.5, 277, 210, 0.2, 42000, "0.65,0.35,0.60,1",
+            w.Add(Veiled(Giant("Maelith", "PHA_C1", 7410, 9.0e6, 1.5, 3.0 * au, 0.03, 33.5, 277, 210, 0.2, 42000, "0.65,0.35,0.60,1",
                   6351, 19, 0.095, 1.0, "0.55,0.50,0.70,0.5", 1500, 2050,
-                  new int[] { 14, 12, 28, 44, 30, 62, 96, 52, 92, 190, 120, 140, 12, 10, 22, 236, 180, 200, 70, 30, 60 },
-                  "A dusky violet giant girdled by a thin ring of soot-dark ice.", "two faces"));
+                  new int[] { 40, 26, 56, 92, 56, 114, 170, 92, 163, 200, 126, 147, 32, 22, 48, 248, 206, 220, 116, 56, 100 },
+                  "A dusky violet giant girdled by a thin ring of soot-dark ice.", "two faces"), 0.03));
             w.Add(Rocky("Nokta", "PHA_Maelith", "Carbon", 7411, 6401, 280000, 0.30, 4000, 1.5e8, 0.004, 33.5, 277, 0, 2.0, 0,
                   "0.55,0.50,0.70,1", P(52, 30, 80, 112, 80, 156, 232, 212, 252, 32, 14, 54),
                   "A dark moon dusted with the ash of its star."));
@@ -194,6 +195,8 @@ namespace PhoenixTex
             look.RingInner = ringInner; look.RingOuter = ringOuter; look.Palette = palette; look.Mark = mark;
             return GiantSpec(name, host, index, radius, gee, sma, ecc, inc, lan, argpe, m0, day, orbit, look, text);
         }
+
+        static PlanetSpec Veiled(PlanetSpec p, double veil) { p.Giant.Veil = veil; return p; }
 
         // ---- air ----
         static PlanetSpec Thin(PlanetSpec p, int r, int g, int b) { return Air(p, "Thin", r, g, b); }

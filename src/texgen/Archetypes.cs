@@ -30,6 +30,8 @@ namespace PhoenixTex
                 case "Carbon":
                     return new Biome[] { new Biome("Soot Plains", 40, 38, 40), new Biome("Graphite Ridges", 110, 112, 122),
                         new Biome("Frost Craters", 230, 236, 240), new Biome("Tar Pools", 30, 44, 80), new Biome("Rime", 190, 210, 230) };
+                case "Shattered": return ShatteredBiomes();       // these two: Shattered.cs
+                case "Shard": return ShardBiomes();
                 case "Rust":
                     return new Biome[] { new Biome("Rust Plains", 160, 76, 44), new Biome("Canyons", 70, 34, 26),
                         new Biome("Banded Mesas", 210, 140, 76), new Biome("Dust Basins", 224, 198, 160), new Biome("Polar Frost", 226, 234, 240) };
@@ -60,11 +62,17 @@ namespace PhoenixTex
                 case "Molten": sampler = delegate(double x, double y, double z) { return Molten(s, c, g, x, y, z); }; break;
                 case "Carbon": sampler = delegate(double x, double y, double z) { return Carbon(s, c, g, x, y, z); }; break;
                 case "Rust": sampler = delegate(double x, double y, double z) { return Rust(s, c, g, x, y, z); }; break;
+                case "Shattered": sampler = delegate(double x, double y, double z) { return Shattered(s, c, x, y, z); }; break;
+                case "Shard": sampler = delegate(double x, double y, double z) { double glow; return Shard(s, c, x, y, z, out glow); }; break;
                 case "Temperate": double level = p.Sea; sampler = delegate(double x, double y, double z) { return Temperate(s, c, level, g.Land, x, y, z); }; break;
                 default: throw new ArgumentException(p.Name + " is a " + p.Kind + ", not a rocky kind");
             }
-            if (landmarks) sampler = Marked(p.Kind, c, g, s, sampler);
-            return Make(p.Name, p.Width, p.Height, p.Radius, p.Deformity, sampler, KindBiomes(p.Kind));
+            // the torn planet and its shard are landmarks all over
+            if (landmarks && !IsBroken(p.Kind)) sampler = Marked(p.Kind, c, g, s, sampler);
+            World world = Make(p.Name, p.Width, p.Height, p.Radius, p.Deformity, sampler, KindBiomes(p.Kind));
+            world.HeightWidth = p.Width * 2;       // the ground is finer than its picture: it is walked on
+            if (p.Ground > 0) world.Ground = p.Ground;
+            return world;
         }
 
         // Polar ice as it really lies: a ragged sheet with bays, outliers beyond it and bare patches in its fringe.

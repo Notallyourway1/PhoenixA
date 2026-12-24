@@ -9,9 +9,10 @@ namespace PhoenixTex
     //   Dxt1  opaque colour, half a byte a pixel
     //   Dxt5  colour with alpha (gloss, cloud cover) and normal maps (x in alpha, y in green)
     //   Bc4   one channel at half a byte a pixel (cloud coverage and type, which are read from red)
+    //   Bc5   two channels, each as fine as that one (which way clouds slope, in red and green)
     public static class Dds
     {
-        public enum Format { Dxt1, Dxt5, Bc4 }
+        public enum Format { Dxt1, Dxt5, Bc4, Bc5 }
 
         public static byte[] Dxt5(byte[] rgba, int width, int height)
         {
@@ -27,10 +28,22 @@ namespace PhoenixTex
 
         public static int BlockBytes(Format format)
         {
-            return format == Format.Dxt5 ? 16 : 8;
+            return format == Format.Dxt5 || format == Format.Bc5 ? 16 : 8;
         }
 
         public static byte[] Encode(byte[] rgba, int width, int height, Format format)
+        {
+            return Encode(new[] { rgba }, width, height, format);
+        }
+
+        // Six square pictures as the sides of a cube: +x, -x, +y, -y, +z, -z, each with all its smaller copies.
+        public static byte[] Cube(byte[][] sides, int size)
+        {
+            if (sides.Length != 6) throw new ArgumentException("a cube has six sides");
+            return Encode(sides, size, size, Format.Dxt1);
+        }
+
+        static byte[] Encode(byte[][] pictures, int width, int height, Format format)
         {
             int levels = 1;
             for (int s = Math.Max(width, height); s > 1; s /= 2) levels++;
@@ -48,22 +61,26 @@ namespace PhoenixTex
             for (int i = 0; i < 11; i++) w.Write(0);
             w.Write(32);                                            // pixel format
             w.Write(0x4);                                           // four-character code follows
-            string code = format == Format.Dxt1 ? "DXT1" : format == Format.Dxt5 ? "DXT5" : "BC4U";
+            string code = format == Format.Dxt1 ? "DXT1" : format == Format.Dxt5 ? "DXT5" : format == Format.Bc5 ? "BC5U" : "BC4U";
             foreach (char c in code) w.Write((byte)c);
             for (int i = 0; i < 5; i++) w.Write(0);
             w.Write(0x1000 | 0x8 | 0x400000);                       // texture, complex, mipmap
-            for (int i = 0; i < 4; i++) w.Write(0);
+            w.Write(pictures.Length == 6 ? 0xFE00 : 0);              // a cube, and all six of its sides
+            for (int i = 0; i < 3; i++) w.Write(0);
 
-            byte[] level = rgba;
-            int lw = width, lh = height;
-            for (int l = 0; l < levels; l++)
+            foreach (byte[] rgba in pictures)
             {
-                w.Write(Blocks(level, lw, lh, format));
-                if (l == levels - 1) break;
-                int nw = Math.Max(1, lw / 2), nh = Math.Max(1, lh / 2);
-                level = Halve(level, lw, lh, nw, nh);
-                lw = nw;
-                lh = nh;
+                byte[] level = rgba;
+                int lw = width, lh = height;
+                for (int l = 0; l < levels; l++)
+                {
+                    w.Write(Blocks(level, lw, lh, format));
+                    if (l == levels - 1) break;
+                    int nw = Math.Max(1, lw / 2), nh = Math.Max(1, lh / 2);
+                    level = Halve(level, lw, lh, nw, nh);
+                    lw = nw;
+                    lh = nh;
+                }
             }
             w.Flush();
             return file.ToArray();
@@ -100,6 +117,7 @@ namespace PhoenixTex
                     }
                     int o = (row * across + column) * size;
                     if (format == Format.Bc4) Ramp(result, o, texels, 0);
+                    else if (format == Format.Bc5) { Ramp(result, o, texels, 0); Ramp(result, o + 8, texels, 1); }
                     else if (format == Format.Dxt1) Colour(result, o, texels);
                     else { Ramp(result, o, texels, 3); Colour(result, o + 8, texels); }
                 }

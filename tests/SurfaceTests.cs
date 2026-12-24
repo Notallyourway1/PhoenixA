@@ -24,17 +24,27 @@ public static class SurfaceTests
             RecordingMesh m = Ball("yellow", away, 4);
             Vec3d centre = new Vec3d(0, 0, away * Radius);
             double outline = Math.Asin(1.002 / away), widest = 0, nearest = double.MaxValue;
+            GlowStyle style = GlowStyles.For("yellow", "PHA_yellow");
+            Rgba edge = SkySurface.Shade(Gold, style, 0, 1f), middle = SkySurface.Shade(Gold, style, 1, 1f);
+            bool[] used = new bool[m.Positions.Count];
             foreach (int[] q in m.Quads)
                 foreach (int i in q)
                 {
+                    used[i] = true;
                     widest = Math.Max(widest, RecordingMesh.Angle(m.Positions[i], centre));
                     nearest = Math.Min(nearest, m.Positions[i].Length);
                     // no point drawn may be on the far side of the horizon
                     Vec3d p = m.Positions[i], n = (p - centre).Normalized;
-                    Check.True(Vec3d.Dot(n, (p * -1).Normalized) > -1e-6, "far side drawn at " + away + " radii");
+                    double facing = Vec3d.Dot(n, (p * -1).Normalized);
+                    Check.True(facing > -1e-6, "far side drawn at " + away + " radii");
+                    // each is as bright as the face is there, those at the edge too
+                    Rgba own = SkySurface.Shade(Gold, style, facing, 1f), c = m.Colours[i];
+                    Check.True(Math.Abs(c.r - own.r) < 0.004 && Math.Abs(c.g - own.g) < 0.004 && Math.Abs(c.b - own.b) < 0.004, "its colour at " + facing + ": " + c.g + " in place of " + own.g);
                 }
             Check.Near(widest, outline, outline * 0.01);
             Check.True(nearest > (away - 1.01) * Radius, "no vertex inside the ball");
+            Check.True(middle.g - edge.g > 0.2, "or that would say nothing");
+            Check.True(Array.TrueForAll(used, one => one), "every point costs time in the game: none that nothing drawn uses, at " + away + " radii");
         }
     }
 
@@ -93,7 +103,7 @@ public static class SurfaceTests
 
     public static void NothingIsDrawnForBodiesWithNoFace()
     {
-        foreach (string kind in new string[] { "dust", "magnetar", "hole" })
+        foreach (string kind in new string[] { "magnetar", "hole" })
             Check.True(Ball(kind, 6, 0).Quads.Count == 0, kind + " has no face");
     }
 

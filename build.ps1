@@ -36,8 +36,8 @@ switch ($Task) {
     }
     'test' {
         $src = @(Get-ChildItem "$root\tests" -Filter *.cs | ForEach-Object FullName)
-        $src += "$root\src\plugin\SkyMath.cs", "$root\src\plugin\SkyShapes.cs", "$root\src\plugin\SkyTextures.cs", "$root\src\plugin\SkyCorona.cs", "$root\src\plugin\SkyFlare.cs", "$root\src\plugin\SkyField.cs", "$root\src\plugin\SkySurface.cs", "$root\src\plugin\SkyGate.cs", "$root\src\plugin\SkyWind.cs", "$root\src\plugin\SkyActivity.cs", "$root\src\plugin\SkyEvents.cs", "$root\src\plugin\SkyRoutes.cs", "$root\src\plugin\StarImpostor.cs"
-        $src += @(Get-ChildItem "$root\src\texgen" -Filter *.cs -ErrorAction SilentlyContinue | Where-Object Name -ne 'Program.cs' | ForEach-Object FullName)
+        $src += "$root\src\plugin\SkyMath.cs", "$root\src\plugin\SkyShapes.cs", "$root\src\plugin\SkyTextures.cs", "$root\src\plugin\SkyCorona.cs", "$root\src\plugin\StarBuild.cs", "$root\src\plugin\SkyFlare.cs", "$root\src\plugin\SkyField.cs", "$root\src\plugin\SkySurface.cs", "$root\src\plugin\SkyGate.cs", "$root\src\plugin\SkyWind.cs", "$root\src\plugin\SkyGas.cs", "$root\src\plugin\SkyEruptions.cs", "$root\src\plugin\SkyActivity.cs", "$root\src\plugin\SkyStream.cs", "$root\src\plugin\SkyShatter.cs", "$root\src\plugin\RubbleShade.cs", "$root\src\plugin\Tremors.cs", "$root\src\plugin\FarShape.cs", "$root\src\plugin\SkyEvents.cs", "$root\src\plugin\SkyRoutes.cs", "$root\src\plugin\StarImpostor.cs", "$root\src\plugin\StarOrder.cs", "$root\src\plugin\MapMemory.cs", "$root\src\plugin\StellarMath.cs", "$root\src\plugin\JetKnots.cs"
+        $src +=@(Get-ChildItem "$root\src\texgen" -Filter *.cs -ErrorAction SilentlyContinue | Where-Object Name -ne 'Program.cs' | ForEach-Object FullName)
         Invoke-Csc (@('/target:exe', "/out:$out\tests.exe", '/r:System.Drawing.dll', '/warn:4') + $src)
         & "$out\tests.exe" $root
         if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
@@ -45,7 +45,7 @@ switch ($Task) {
     }
     'preview' {
         # .\build.ps1 preview -Poses 3e15,0,20 1e16,90,0 : draws the sky from those camera spots to preview.png
-        $src = @("$root\tools\preview\Preview.cs", "$root\tests\RecordingMesh.cs", "$root\src\plugin\SkyMath.cs", "$root\src\plugin\SkyShapes.cs", "$root\src\plugin\SkyTextures.cs", "$root\src\plugin\SkyCorona.cs", "$root\src\plugin\SkyFlare.cs", "$root\src\plugin\SkyField.cs", "$root\src\plugin\SkySurface.cs", "$root\src\plugin\SkyGate.cs", "$root\src\plugin\SkyWind.cs", "$root\src\plugin\SkyActivity.cs", "$root\src\plugin\SkyEvents.cs", "$root\src\plugin\SkyRoutes.cs", "$root\src\plugin\StarImpostor.cs", "$root\src\texgen\Noise.cs")
+        $src = @("$root\tools\preview\Preview.cs", "$root\tests\RecordingMesh.cs", "$root\src\plugin\SkyMath.cs", "$root\src\plugin\SkyShapes.cs", "$root\src\plugin\SkyTextures.cs", "$root\src\plugin\SkyCorona.cs", "$root\src\plugin\StarBuild.cs", "$root\src\plugin\SkyFlare.cs", "$root\src\plugin\SkyField.cs", "$root\src\plugin\SkySurface.cs", "$root\src\plugin\SkyGate.cs", "$root\src\plugin\SkyWind.cs", "$root\src\plugin\SkyGas.cs", "$root\src\plugin\SkyEruptions.cs", "$root\src\plugin\SkyActivity.cs", "$root\src\plugin\SkyStream.cs", "$root\src\plugin\SkyShatter.cs", "$root\src\plugin\RubbleShade.cs", "$root\src\plugin\Tremors.cs", "$root\src\plugin\FarShape.cs", "$root\src\plugin\SkyEvents.cs", "$root\src\plugin\SkyRoutes.cs", "$root\src\plugin\StarImpostor.cs", "$root\src\plugin\StarOrder.cs", "$root\src\plugin\MapMemory.cs", "$root\src\plugin\JetKnots.cs", "$root\src\texgen\Noise.cs")
         Invoke-Csc (@('/target:exe', "/out:$out\preview.exe", '/r:System.Drawing.dll', '/optimize+') + $src)
         $png = Join-Path $out 'preview.png'
         & "$out\preview.exe" $png @Poses

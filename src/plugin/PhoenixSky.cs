@@ -54,6 +54,9 @@ namespace PhoenixSky
                 star.Luminosity = Number(n, "luminosity", 1);
                 star.Colour = ReadColour(n);
                 star.Glow = GlowStyles.For(star.Kind, star.Body);
+                // how often a real star of its kind throws something off, and how long that takes to be gone, in days
+                if (n.HasValue("eruptsEvery") && n.HasValue("eruptionLasts"))
+                    star.Glow.Eruptions = SkyEruptions.AtOnce(Number(n, "eruptsEvery", 0), Number(n, "eruptionLasts", 0));
                 if (n.HasValue("shockWith")) star.ShockWith = n.GetValue("shockWith").Trim();
                 if (n.HasValue("feeds")) star.Feeds = n.GetValue("feeds").Trim();
                 s.Stars.Add(star);
@@ -185,9 +188,12 @@ namespace PhoenixSky
         public string ShockWith, Feeds;       // a close pair: whose wind this one's runs into, or whom its gas pours onto
         public CelestialBody Partner;
         public float NextPartnerSearch;
+        public CelestialBody PulledBy;        // who draws it out of round (StarBuild)
+        public float NextPullerSearch;
         public GlowStyle Glow;               // its own corona and lens flare
         public bool Said;                    // logged once that its corona is on screen
-        public bool Shaded;                  // this frame the star shader has drawn its face and corona
+        public bool Shaded;                  // this frame the star shader has drawn its corona, and its face if that is ours
+        public bool Faced;                   // it has drawn its face: that reaches out past the game's ball
         public double Luminosity;
         public Color Colour = Color.white;
         public CelestialBody Found;
@@ -198,9 +204,9 @@ namespace PhoenixSky
     {
         SkySettings settings;
         CelestialBody body;
-        SkyLayer halo, filaments, lobes, hotSpots, jetGlow, jetCore, core, diskFar, arc, shadow, ring, diskNear;
+        SkyLayer halo, filaments, lobes, hotSpots, jetGlow, jetCore, core, diskFar, arc, shadow, ring, diskNear, jetKnots;
         SkyLayer glints, clouds, spikes;
-        SkyLayer coronaRays, coronaWisps, coronaLoops;
+        SkyLayer coronaRays, coronaWisps, coronaLoops;      // loops: soft dots and soft-sided lines: arcs, blazes, prominences
         readonly SkyLayer[] faces = new SkyLayer[SkySurface.Textures.Length];   // one per grain a star's face may wear
         SkyLayer spots, boil, rim;           // spots, the creeping network, and the light and fringe at the edge
         StarShaderPool starShaders;          // draws faces and coronas instead of the above, where it can
@@ -208,21 +214,24 @@ namespace PhoenixSky
         double proxyRadius;                  // this frame's, for what is not drawn through a SkyLayer
         Vector3 eyeAt;
         int eyeLayer;
-        SkyLayer windStreaks, windPuffs, windBands;
+        SkyLayer windStreaks, windPuffs;     // the wind and the eruptions: soft dots and soft-sided lines, and ragged clouds
+        SkyLayer starGas;                    // fine threads: a magnetar's sheets, a bow shock
+        SkyLayer streamDisk, streamStreaks, streamGas;      // what a star loses to the hole it goes round
+        SkyLayer bowShell;                   // the thin shells of gas ahead of a fast star and between two stars
         SkyLayer gateLight, gateFlow, gateMotes, gateGlint, gateSpikes;
         GateLayers gateLayers;
         SkyLayer meteors, transitStreaks, transitGlow;
         GateWatch gateWatch = new GateWatch();      // notices a craft going through a wormhole
         float transitAt = -1f;
         Rgba transitColour;
-        readonly HashSet<string> drawnByStellarEffects = new HashSet<string>();
+        readonly HashSet<string> drawnByStellarEffects = new HashSet<string>(), coveredByStellarEffects = new HashSet<string>();
         SkyLayer galaxyArt, sparks, fieldLayer;   // the field's mesh is kept from frame to frame
         StarField field;
         Vec3d fieldEye;                            // what the field was last built for
         double fieldRadius;
         float fieldLight;
-        SkyLayer nearRays, nearWisps, nearGlow;   // a black hole's near-side corona, when its disk is painted late
-        FlareLayers flat, frontFlat;               // lens flares; frontFlat for a hole painted late
+        SkyLayer nearRing, nearRays, nearWisps, nearGlow;   // a black hole's near-side corona, when its disk is painted late
+        FlareLayers flat;                          // lens flares
         GlowStyle holeGlow;
         readonly List<PendingFlare> flares = new List<PendingFlare>();
         readonly List<double> unhidden = new List<double>();
@@ -235,6 +244,11 @@ namespace PhoenixSky
         readonly List<SmallJet> smallJets = new List<SmallJet>();
         readonly KerbolDimmer dimmer = new KerbolDimmer();
         LensMemory lensMemory;
+        LensSight lensSight;                 // null where there is no Singularity, or another kind
+        StellarHole theirHole;               // StellarEffects' own, for the lenses to show
+        SkyLayers lensHole;                  // the stand-in one, for what the lenses show from beside and behind the view
+        SkyLayer[] lateSky, flareSheets, lensSky, lensOver;      // what the lenses are shown, each in the order it is drawn
+        bool forLenses;                      // this is the camera Singularity takes its pictures for
         float kerbolKept = 1f;
         SkyShapes shapes;
         SkyLayers layers;
@@ -251,6 +265,7 @@ namespace PhoenixSky
         FieldInfo lensMaterial, lensCopyMaterial, lensRenderer;
         bool standingIn, lensHiddenByUs;
         bool otherDrawsHole;              // StellarEffects has its own black hole for our body
+        internal static bool DiskPaintedOver { get; private set; }      // the same, for what draws beside this
         readonly List<DarkDisk> disksToRestore = new List<DarkDisk>();   // switched off for StellarEffects, which cannot draw here
         float nextDiskCheck;
         float nextLensSearch;
@@ -268,11 +283,15 @@ namespace PhoenixSky
                 }
                 FitLensesToThisComputer();
                 ConfigNode theirs = StellarEffectsHole(settings.Body);
-                otherDrawsHole = theirs != null;
+                otherDrawsHole = DiskPaintedOver = theirs != null;
                 Setup(JetReach(theirs));
                 FindSmallJets();
                 FindStellarEffectsStars();
                 FindDarkDisks();
+                if (Patches.Class("Singularity.SingularityObject") != null)
+                    Patches.Fit("beside a wormhole the stars, the jets and the black hole go out", delegate { lensSight = new LensSight(coveredByStellarEffects); });
+                if (lensSight != null && otherDrawsHole)
+                    Patches.Fit("no black hole in what a wormhole's lens shows", delegate { theirHole = new StellarHole(); });
                 if (otherDrawsHole)
                     Debug.Log("[PhoenixSky] StellarEffects draws " + settings.Body + ": stand-in black hole off (standIn = always to keep it)");
                 ready = true;
@@ -317,7 +336,11 @@ namespace PhoenixSky
             if (!StellarEffectsInstalled() || !StellarEffectsCanDraw()) return;
             foreach (string kind in new[] { "STELLAREFFECTS_NEUTRONSTAR", "STELLAREFFECTS_BLACKHOLE" })
                 foreach (ConfigNode n in GameDatabase.Instance.GetConfigNodes(kind))
-                    if (n.HasValue("body")) drawnByStellarEffects.Add(n.GetValue("body").Trim());
+                    if (n.HasValue("body"))
+                    {
+                        drawnByStellarEffects.Add(n.GetValue("body").Trim());
+                        if (SkyGate.LensCovered(n.GetValue("hideBody"))) coveredByStellarEffects.Add(n.GetValue("body").Trim());
+                    }
         }
 
         // Configs/StellarEffects.cfg switches Singularity's own disk off where StellarEffects draws one (a config
@@ -369,13 +392,12 @@ namespace PhoenixSky
         }
 
         // The star's own face over the game's ball, once the disk is big enough to see. Returns how much of it shows.
-        float Face(StarLook star, Vec3d rel, double distance, float day)
+        float Face(StarLook star, Camera cam, Vec3d rel, double distance, float day)
         {
             CelestialBody s = star.Found;
             GlowStyle g = star.Glow;
             star.Shaded = false;
-            if (!settings.Surfaces || g.Surface == SkySurface.None || star.Look == "hole" || star.Look == "pulsar" || star.Look == "cloud"
-                || drawnByStellarEffects.Contains(star.Body)) return 0f;
+            if (star.Look == "hole" || drawnByStellarEffects.Contains(star.Body)) return 0f;
             double angle = Math.Asin(Math.Min(1.0, s.Radius / distance));
             float shows = (float)SkyShapes.Smooth(0.0012, 0.0025, angle);      // smaller than that it is only a point
             if (!(shows > 0f)) return 0f;
@@ -383,21 +405,33 @@ namespace PhoenixSky
             Rgba colour = new Rgba(star.Colour.r, star.Colour.g, star.Colour.b, 1f);
             double now = Time.realtimeSinceStartup;
             float air = shows * day;                   // what glows off the face is dimmed by a day sky
+            // from afar it dazzles, and its own light burns its face out: as much as it may glare in the lens
+            double dazzle = SkyFlare.Dazzle(View(cam).Looks(s.Radius, distance), debugMode == 7 ? 0 : settings.FlareLight);
+
+            // no face to draw: the ball is the game's own, and all there is to do is burn that out
+            if (!settings.Surfaces || g.Surface == SkySurface.None || star.Look == "pulsar")
+            {
+                SkySurface.Glare(spots, rel, pole, s.Radius, g, false, colour, now, shows, dazzle);
+                return 0f;
+            }
 
             // the shader draws the face, the light over its edge and the corona in one; the arches and flares go over it
             if (settings.StarShaders && starShaders.Ready)
             {
                 float corona = debugMode == 7 ? 0f : Mathf.Clamp01(CoronaStrength(star, distance, day));
+                Pulled(star);
                 if (StarImpostor.Fill(starNumbers, rel, V(Planetarium.Rotation * new Vector3d(0, 1, 0)), pole, s.Radius, g, colour, now, shows,
-                                      corona)
+                                      corona, dazzle)
                     && starShaders.Draw(starNumbers, proxyRadius, eyeAt, eyeLayer))
                 {
                     star.Shaded = true;
+                    star.Faced = true;
                     if (debugMode != 7 && air > 0.01f)
                     {
                         float over = (float)(settings.CoronaLight * air);
                         SkyActivity.Arches(coronaLoops, rel, pole, s.Radius, g, colour, now, over);
-                        SkyActivity.Flares(rim, coronaLoops, rel, pole, s.Radius, g, colour, now, over);
+                        StarBuild.GasRing(coronaLoops, rel, pole, s.Radius, g.Seed, colour, now, over * g.GasRing);
+                        SkyActivity.Flares(coronaLoops, rel, pole, s.Radius, g, colour, now, over);
                     }
                     return shows;
                 }
@@ -406,15 +440,32 @@ namespace PhoenixSky
             SkySurface.Ball(FaceLayer(g.Surface), rel, pole, s.Radius, g, colour, now, shows);
             SkyActivity.Boil(NetworkLayer(), rel, pole, s.Radius, g, colour, now, shows);
             SkySurface.Spots(spots, rel, pole, s.Radius, g, colour, now, shows);
+            SkySurface.Glare(spots, rel, pole, s.Radius, g, true, colour, now, shows, dazzle);
             if (debugMode != 7 && air > 0.01f)
             {
                 float glow = (float)(settings.CoronaLight * air);
                 SkyActivity.Halo(rim, rel, s.Radius, g, colour, now, glow);
                 SkyActivity.Fringe(rim, rel, s.Radius, g, colour, now, glow);
                 SkyActivity.Arches(coronaLoops, rel, pole, s.Radius, g, colour, now, glow);
-                SkyActivity.Flares(rim, coronaLoops, rel, pole, s.Radius, g, colour, now, glow);
+                StarBuild.GasRing(coronaLoops, rel, pole, s.Radius, g.Seed, colour, now, glow * g.GasRing);
+                SkyActivity.Flares(coronaLoops, rel, pole, s.Radius, g, colour, now, glow);
             }
             return shows;
+        }
+
+        // The way to the star that draws this one out of round, as both stand now.
+        static void Pulled(StarLook star)
+        {
+            GlowStyle g = star.Glow;
+            if (!(g.Pull > 0) || g.PulledBy == null) return;
+            if (star.PulledBy == null)
+            {
+                if (Time.realtimeSinceStartup < star.NextPullerSearch) return;
+                star.NextPullerSearch = Time.realtimeSinceStartup + 5f;
+                star.PulledBy = FlightGlobals.Bodies.Find(b => b.bodyName == g.PulledBy);
+                if (star.PulledBy == null) return;
+            }
+            g.PulledTo = V((star.PulledBy.position - star.Found.position).normalized);
         }
 
         // The pictures of the faces, and of the network over them, are large (some 45 MB of video memory) and the star
@@ -437,7 +488,8 @@ namespace PhoenixSky
             return KSPUtil.ApplicationRootPath + "GameData/PhoenixA/Textures/PluginData/Stars/" + name + ".png";
         }
 
-        // A magnetar has no face to speak of: its field and beams are what there is to see.
+        // A magnetar has no face to speak of: its field and beams are what there is to see. After Glows: where the shader has drawn the
+        // light round it, the ball needs none on top. It is all but white by itself, and the rings of that light showed on it as thin circles.
         void Magnetar(StarLook star, Vec3d rel, double distance, float day)
         {
             CelestialBody s = star.Found;
@@ -446,9 +498,9 @@ namespace PhoenixSky
             if (!(shows > 0.01f)) return;
             Rgba colour = new Rgba(star.Colour.r, star.Colour.g, star.Colour.b, 1f);
             double now = Time.realtimeSinceStartup;
-            SkyActivity.Halo(rim, rel, s.Radius, star.Glow, colour, now, shows);
-            SkyActivity.Magnet(coronaLoops, rel, V(Pole(star.Glow)), V(Planetarium.Rotation * new Vector3d(1, 0, 0)), s.Radius, star.Glow,
-                               colour, now, shows);
+            if (!star.Shaded) SkyActivity.Halo(rim, rel, s.Radius, star.Glow, colour, now, shows);
+            SkyActivity.Magnet(starGas, coronaLoops, rel, V(Pole(star.Glow)), V(Planetarium.Rotation * new Vector3d(1, 0, 0)), s.Radius,
+                               star.Glow, colour, now, shows);
         }
 
         // Close pairs: the gas passing between the two stars, once they stand apart on screen.
@@ -469,13 +521,14 @@ namespace PhoenixSky
             if (!(shows > 0.01f)) return;
             Rgba colour = new Rgba(star.Colour.r, star.Colour.g, star.Colour.b, 1f);
             double now = Time.realtimeSinceStartup;
-            if (star.ShockWith != null) SkyActivity.Shock(coronaWisps, coronaLoops, there, rel, colour, now, shows);
+            if (star.ShockWith != null) SkyActivity.Shock(bowShell, coronaLoops, there, star.Partner.Radius, rel, star.Found.Radius, colour, now, shows);
             else if (star.Found.orbit != null)
             {
                 // the way it goes round its partner: the stream bends off that way
                 double ut = Planetarium.GetUniversalTime();
                 Vector3d moved = star.Found.orbit.getPositionAtUT(ut + 30) - star.Found.orbit.getPositionAtUT(ut);
-                SkyActivity.Stream(coronaLoops, rel, there, star.Found.Radius, V(moved), colour, now, shows);
+                SkyStream.Draw(streamGas, streamStreaks, streamDisk, rel, there, star.Found.Radius, V(moved), colour, now, shows);
+                if (!star.Shaded) starShaders.Plain(rel, star.Found.Radius);
             }
         }
 
@@ -496,7 +549,7 @@ namespace PhoenixSky
             float shows = (float)(settings.WindLight * day * SkyShapes.Smooth(0.008, 0.04, spread));
             if (!(shows > 0.01f)) return;
             SkyWind.Draw(windStreaks, windPuffs, rel, V(Pole(g)), V(Planetarium.Rotation * new Vector3d(1, 0, 0)), s.Radius, g,
-                         new Rgba(star.Colour.r, star.Colour.g, star.Colour.b, 1f), Time.realtimeSinceStartup, shows, windBands);
+                         new Rgba(star.Colour.r, star.Colour.g, star.Colour.b, 1f), Time.realtimeSinceStartup, shows);
         }
 
         // The wormholes: from far off a beating point, close to the surround of the mouth.
@@ -550,6 +603,7 @@ namespace PhoenixSky
         {
             Camera.onPreCull -= BeforeCamera;
             if (frontPass != null) frontPass.Detach();
+            if (lensSight != null) lensSight.Restore();
         }
 
         // Ours replace the mod's jet on these: only where it draws the hole, and only while its own jet is off.
@@ -596,31 +650,42 @@ namespace PhoenixSky
             shadow = new SkyLayer(t, "shadow", blend, white, 2483);
             ring = new SkyLayer(t, "photon ring", add, white, 2484);
             diskNear = new SkyLayer(t, "disk near", add, disk, 2485);
-            jetGlow = new SkyLayer(t, "jet glow", add, sheathArt, 2490);
-            jetCore = new SkyLayer(t, "jet core", add, beam, 2491);
-            core = new SkyLayer(t, "core", add, glow, 2492);
-            clouds = new SkyLayer(t, "star clouds", add, lobe, 2493);
+            // (these only add light: in which order makes no difference)
+            jetGlow = new SkyLayer(t, "jet glow", add, sheathArt, 2486);
+            jetCore = new SkyLayer(t, "jet core", add, beam, 2486);
+            core = new SkyLayer(t, "core", add, glow, 2486);
+            jetKnots = new SkyLayer(t, "jet knots", add, glow, 2486);
+            clouds = Gas(t, "star clouds", add, lobe);
             Texture2D point = SkyArt.Point();
             galaxyArt = new SkyLayer(t, "galaxy body", add, SkyArt.Galaxy(), 2471);
             sparks = new SkyLayer(t, "globular clusters", add, point, 2471);
             fieldLayer = new SkyLayer(t, "star field", add, point, 2473);
             field = new StarField(settings.HorizonRadius, 4111);
             Texture2D rays = SkyArt.Rays(), wisp = SkyArt.Wisp();
-            // star faces cover the game's plain ball: after the jets (a star hides those), under the coronas.
-            // Their pictures come later (see FaceLayer and NetworkLayer)
+            // Star faces cover the game's plain ball: after the jets (a star hides those), under the coronas. The star shader has the
+            // queues from StarOrder.First to StarOrder.Front, and the gas behind each star goes in between. These are for a star it does
+            // not draw: their pictures come later (see FaceLayer and NetworkLayer)
             for (int i = 1; i < faces.Length; i++)
                 faces[i] = new SkyLayer(t, "star face " + SkySurface.Textures[i], blend, null, 2493);
             spots = new SkyLayer(t, "star spots", blend, white, 2495);
             boil = new SkyLayer(t, "star network", add, null, 2494);
-            rim = new SkyLayer(t, "star limb", add, white, 2496);
-            coronaRays = new SkyLayer(t, "corona rays", add, rays, 2496);
-            coronaWisps = new SkyLayer(t, "corona wisps", add, wisp, 2496);
-            coronaLoops = new SkyLayer(t, "corona loops", add, glow, 2496);
-            glints = new SkyLayer(t, "stars", add, glow, 2496);
+            rim = Gas(t, "star limb", add, white);
+            coronaRays = Gas(t, "corona rays", add, rays);
+            coronaWisps = Gas(t, "corona wisps", add, wisp);
+            coronaLoops = Gas(t, "corona loops", add, glow);
+            glints = Gas(t, "stars", add, glow);
             Texture2D needle = SkyArt.Needle(), star = SkyArt.Star();
-            windStreaks = new SkyLayer(t, "solar wind", add, glow, 2496);
-            windPuffs = new SkyLayer(t, "eruptions", add, SkyArt.Puff(), 2496);
-            windBands = new SkyLayer(t, "wind streams", add, SkyArt.Trail(), 2496);
+            windStreaks = Gas(t, "solar wind", add, glow);
+            windPuffs = Gas(t, "eruptions", add, SkyArt.Puff());
+            Texture2D fibre = SkyArt.Fibre();
+            starGas = Gas(t, "star gas", add, fibre);
+            // A stream between two stars goes over all that, one kind of it after another: the disk and the falling gas hide what is behind
+            // them, the streaks on the disk are light. Behind a star all of it is light: gas is painted there in one turn, in no order, and
+            // after the star's own light, which nothing behind it may cover.
+            streamDisk = new SkyLayer(t, "stream disk", blend, glow, StarOrder.Front + 1, false, true, add);
+            streamStreaks = new SkyLayer(t, "stream streaks", add, wisp, StarOrder.Front + 2, false, true);
+            streamGas = new SkyLayer(t, "stream gas", blend, fibre, StarOrder.Front + 3, false, true, add);
+            bowShell = Gas(t, "bow shock", add, SkyArt.Shell());
             // wormholes are drawn after the lens has done its work, or they would be bent into it
             gateLight = new SkyLayer(t, "gate light", add, white, 2600, true);
             gateFlow = new SkyLayer(t, "gate arms", add, wisp, 2600, true);
@@ -628,11 +693,12 @@ namespace PhoenixSky
             gateGlint = new SkyLayer(t, "gate beacons", add, glow, 2600, true);
             gateSpikes = new SkyLayer(t, "gate beacon spikes", add, star, 2600, true);
             gateLayers = new GateLayers { Light = gateLight, Flow = gateFlow, Motes = gateMotes };
-            meteors = new SkyLayer(t, "meteors", add, glow, 2496);
-            // the rush through a wormhole: over the whole scaled picture, so behind the craft that is flying it
-            transitStreaks = new SkyLayer(t, "gate transit", add, glow, 4000);
-            transitGlow = new SkyLayer(t, "gate transit light", add, glow, 4000);
-            spikes = new SkyLayer(t, "star spikes", add, star, 2497);
+            meteors = Gas(t, "meteors", add, glow);
+            // the rush through a wormhole: over the whole scaled picture and the gate's own lens, so behind the craft that is flying it
+            transitStreaks = new SkyLayer(t, "gate transit", add, glow, 4000, true);
+            transitGlow = new SkyLayer(t, "gate transit light", add, glow, 4000, true);
+            spikes = new SkyLayer(t, "star spikes", add, star, 2500);       // made in the eye: over everything
+            nearRing = new SkyLayer(t, "front photon ring", add, white, 2493, true);
             nearRays = new SkyLayer(t, "front corona rays", add, rays, 2494, true);
             nearWisps = new SkyLayer(t, "front corona wisps", add, wisp, 2494, true);
             nearGlow = new SkyLayer(t, "front corona glow", add, glow, 2494, true);
@@ -641,17 +707,13 @@ namespace PhoenixSky
                 new SkyLayer(t, "front jet glow", add, sheathArt, 2490, true), new SkyLayer(t, "front jet core", add, beam, 2491, true) };
             front = new SkyLayers { Lobes = jetsInFront[0], HotSpots = jetsInFront[1], JetGlow = jetsInFront[2], JetCore = jetsInFront[3] };
 
-            // lens flares go over everything in the scaled picture (their queue is last, and they lie just before the camera)
+            // lens flares go over everything in the scaled picture, last of all: they are made in the camera, so a wormhole's lens
+            // must not show them a second time
             Texture2D[] lensArt = { glow, needle, SkyArt.Hex(), SkyArt.Disc(), SkyArt.RingGhost(), SkyArt.Burst() };
             string[] lensName = { "glare", "streaks", "hexagons", "discs", "rings", "rays" };
-            SkyLayer[] sheets = new SkyLayer[lensArt.Length], late = new SkyLayer[lensArt.Length];
-            for (int i = 0; i < lensArt.Length; i++)
-            {
-                sheets[i] = new SkyLayer(t, "flare " + lensName[i], add, lensArt[i], 4000);
-                late[i] = new SkyLayer(t, "front flare " + lensName[i], add, lensArt[i], 4000, true);
-            }
+            SkyLayer[] sheets = flareSheets = new SkyLayer[lensArt.Length];
+            for (int i = 0; i < lensArt.Length; i++) sheets[i] = new SkyLayer(t, "flare " + lensName[i], add, lensArt[i], 4000, true);
             flat = new FlareLayers { Glow = sheets[0], Needle = sheets[1], Hex = sheets[2], Disc = sheets[3], Ring = sheets[4], Burst = sheets[5] };
-            frontFlat = new FlareLayers { Glow = late[0], Needle = late[1], Hex = late[2], Disc = late[3], Ring = late[4], Burst = late[5] };
             holeGlow = GlowStyles.For("hole", settings.Body);
             if (settings.StarShaders) StarShaderPool.Load();
             starShaders = new StarShaderPool(t);
@@ -663,19 +725,23 @@ namespace PhoenixSky
             }
             if (settings.SaveLensMemory) lensMemory = new LensMemory(PackLenses());
 
-            List<SkyLayer> painted = new List<SkyLayer>(jetsInFront) { nearRays, nearWisps, nearGlow };
+            List<SkyLayer> painted = new List<SkyLayer>(jetsInFront) { nearRing, nearRays, nearWisps, nearGlow };
+            lateSky = painted.ToArray();
             painted.AddRange(new[] { gateFlow, gateLight, gateMotes, gateGlint, gateSpikes });
-            painted.AddRange(late);
+            painted.AddRange(sheets);
+            painted.Add(transitStreaks);
+            painted.Add(transitGlow);
             inFront = painted.ToArray();
             frontPass = new FrontPass();
             List<SkyLayer> every = new List<SkyLayer> { halo, filaments, lobes, hotSpots, diskFar, arc, shadow, ring, diskNear, jetGlow, jetCore,
-                core, clouds, coronaRays, coronaWisps, coronaLoops, glints, spikes, galaxyArt, sparks, windStreaks, windPuffs, windBands,
-                meteors, transitStreaks, transitGlow };
-            every.AddRange(sheets);
+                core, jetKnots, clouds, coronaRays, coronaWisps, coronaLoops, glints, spikes, galaxyArt, sparks, windStreaks, windPuffs, starGas,
+                bowShell, streamDisk, streamStreaks, streamGas };
             for (int i = 1; i < faces.Length; i++) every.Add(faces[i]);
             every.Add(spots);
             every.Add(boil);
             every.Add(rim);
+            LensLayers(t, every, add, blend, disk, glow, white);
+            every.Add(meteors);
             every.AddRange(inFront);
             all = every.ToArray();
 
@@ -683,11 +749,36 @@ namespace PhoenixSky
             {
                 Halo = halo, Filaments = filaments, Lobes = lobes, HotSpots = hotSpots, DiskFar = diskFar, Arc = arc,
                 Shadow = shadow, Ring = ring, DiskNear = diskNear, JetGlow = jetGlow, JetCore = jetCore, Core = core,
-                Spikes = spikes, Glints = glints, GalaxyArt = galaxyArt, Sparks = sparks
+                Spikes = spikes, Glints = glints, GalaxyArt = galaxyArt, Sparks = sparks, Knots = jetKnots
             };
             SkyLook look = settings.Look();
             look.NearHandover = otherJetReach;
             shapes = new SkyShapes(look);
+        }
+
+        // gas: painted over the stars it is before, and before the faces of those it is behind (StarOrder)
+        static SkyLayer Gas(Transform t, string name, Shader shader, Texture2D texture)
+        {
+            return new SkyLayer(t, name, shader, texture, StarOrder.Front, false, true);
+        }
+
+        // What the lenses are shown of the sky from all round their middle: these layers and the star field, in the order of their
+        // queues, with the stars' faces (StarShaderPool) where theirs is. And a black hole of our own, for StellarEffects paints
+        // its one only for the game's camera: after the far half of the jets, which it hides, and before the near one.
+        void LensLayers(Transform t, List<SkyLayer> every, Shader add, Shader blend, Texture2D disk, Texture2D glow, Texture2D white)
+        {
+            List<SkyLayer> sky = new List<SkyLayer>(every) { fieldLayer }, order = new List<SkyLayer>(sky);
+            sky.Sort((a, b) => a.Queue != b.Queue ? a.Queue.CompareTo(b.Queue) : order.IndexOf(a).CompareTo(order.IndexOf(b)));
+            SkyLayer[] own = {
+                new SkyLayer(t, "lens hole glow", add, glow, 2480, true), new SkyLayer(t, "lens disk far", add, disk, 2481, true),
+                new SkyLayer(t, "lens hole arc", add, disk, 2482, true), new SkyLayer(t, "lens hole shadow", blend, white, 2483, true),
+                new SkyLayer(t, "lens photon ring", add, white, 2484, true), new SkyLayer(t, "lens disk near", add, disk, 2485, true) };
+            lensHole = new SkyLayers { Halo = own[0], DiskFar = own[1], Arc = own[2], Shadow = own[3], Ring = own[4], DiskNear = own[5] };
+            List<SkyLayer> under = sky.FindAll(l => l.Queue < StarOrder.First);
+            under.AddRange(own);
+            lensSky = under.ToArray();
+            lensOver = sky.FindAll(l => l.Queue >= StarOrder.First).ToArray();
+            every.AddRange(own);
         }
 
         // the Singularity lenses that are this pack's: all but Phoenix A's, which is seen from very far and handled apart
@@ -712,7 +803,7 @@ namespace PhoenixSky
                     + graphics + " MB, memory " + system + " MB); lensQuality = high in PhoenixA/Configs/Sky.cfg keeps them full size");
         }
 
-        static Shader FindShader(params string[] names)
+        internal static Shader FindShader(params string[] names)
         {
             foreach (string n in names)
             {
@@ -722,13 +813,13 @@ namespace PhoenixSky
             throw new InvalidOperationException("no usable shader among " + string.Join(", ", names));
         }
 
-        static bool SceneHasSky()
+        internal static bool SceneHasSky()
         {
             GameScenes s = HighLogic.LoadedScene;
             return s == GameScenes.FLIGHT || s == GameScenes.SPACECENTER || s == GameScenes.TRACKSTATION;
         }
 
-        static bool IsScaledCamera(Camera cam)
+        internal static bool IsScaledCamera(Camera cam)
         {
             if (ScaledCamera.Instance != null && cam == ScaledCamera.Instance.cam) return true;
             return PlanetariumCamera.fetch != null && cam == PlanetariumCamera.Camera;
@@ -740,6 +831,7 @@ namespace PhoenixSky
             "everything", "nothing (all Phoenix Sky drawing off)", "no stand-in black hole", "no jets", "no filaments", "no stars", "no Unity prefabs", "no coronas or lens flares", "no solar wind, bow shocks, meteors or wormhole effects"
         };
         int debugMode;
+        internal static bool AllOff { get; private set; }     // debug mode 1, for what draws beside this
 
         // A craft that leaves one gate's reach and is at once in another's has been through the wormhole.
         void WatchForTransit()
@@ -776,6 +868,7 @@ namespace PhoenixSky
             if (ready && SceneHasSky() && control && shift && Input.GetKeyDown(KeyCode.F10))
             {
                 debugMode = (debugMode + 1) % DebugModes.Length;
+                AllOff = debugMode == 1;
                 string text = "Phoenix Sky shows: " + DebugModes[debugMode];
                 Debug.Log("[PhoenixSky] " + text);
                 ScreenMessages.PostScreenMessage(text, 4f, ScreenMessageStyle.UPPER_CENTER);
@@ -789,6 +882,7 @@ namespace PhoenixSky
             fieldLayer.Hide();
             starShaders.Hide();
             frontPass.Clear();
+            if (lensSight != null) lensSight.Clear();
             standingIn = false;
             // not where there is none: looking in vain in the editor would have the next flight's looked for too seldom
             if (lensHiddenByUs && lens != null) SyncLens(new Vec3d(), false);
@@ -796,16 +890,25 @@ namespace PhoenixSky
 
         void BeforeCamera(Camera cam)
         {
-            if (!ready || cam == null || !SceneHasSky() || !IsScaledCamera(cam)) return;
+            if (!ready || cam == null || (lensSight != null && lensSight.Taking(cam)) || !SceneHasSky() || !IsScaledCamera(cam)) return;
             try
             {
                 // only once our system is really there: with it missing (a mod it needs is absent, or the planet load
                 // failed) this plugin has no business changing Kerbol
                 if (body != null) DimKerbol(cam);
                 // Singularity draws its lens maps for this camera and no other
-                if (lensMemory != null && ScaledCamera.Instance != null && cam == ScaledCamera.Instance.cam) lensMemory.Update(cam);
-                if (debugMode == 1) HideAll();
-                else Draw(cam);
+                forLenses = ScaledCamera.Instance != null && cam == ScaledCamera.Instance.cam;
+                if (lensMemory != null && forLenses) lensMemory.Update(cam);
+                if (debugMode == 1)
+                {
+                    HideAll();
+                    if (lensSight != null) lensSight.Restore();
+                }
+                else
+                {
+                    if (lensSight != null && forLenses) lensSight.Look(cam);
+                    Draw(cam);
+                }
                 errors.Succeeded();
             }
             catch (Exception e)
@@ -819,7 +922,7 @@ namespace PhoenixSky
                     ready = false;
                     Debug.LogError("[PhoenixSky] stopped drawing after " + errors.Run + " errors in a row");
                     // nothing looks after these any more: gates far off would stay without their lens, and Kerbol dim
-                    try { if (lensMemory != null) lensMemory.Restore(); dimmer.Restore(); } catch (Exception) { }
+                    try { if (lensMemory != null) lensMemory.Restore(); if (lensSight != null) lensSight.Restore(); dimmer.Restore(); } catch (Exception) { }
                 }
             }
         }
@@ -930,11 +1033,17 @@ namespace PhoenixSky
                         && !InAir(camWorld);
             if (debugMode != 3)
             {
-                shapes.Jets(layers, hole, toward, axis, side, seconds, day, late ? front : null);
+                shapes.Jets(layers, hole, toward, axis, side, seconds, day, late ? front : null,
+                            SkyShapes.ShowsThrough(Vec3d.Dot(axis, toward), distance / settings.HorizonRadius),
+                            SkyShapes.InTheDisk(distance / settings.HorizonRadius));
                 SmallJets(cam, camWorld, seconds, day);
+                // the knots that were the ScaledDecorator jets prefab's: its setting and its debug step still rule them
+                if (debugMode != 6 && settings.Decorator != "never") shapes.StreamingKnots(layers, hole, axis, side, seconds, day);
             }
             if (outside > 0f) shapes.Core(layers, hole, drawn, outside * day);
             if (standingIn) shapes.StandIn(layers, hole, toward, axis, side, seconds, day);
+            else if (otherDrawsHole && outside < 1f && debugMode != 2 && forLenses && lensSight != null && lensSight.Round)
+                shapes.StandIn(lensHole, hole, toward, axis, side, seconds, day);
             // a Kerbol dimmed by distance is still a star: a small faint one
             if (debugMode != 5 && kerbolKept < 1f && Worlds.Kerbol() != null)
             {
@@ -967,8 +1076,11 @@ namespace PhoenixSky
 
             int unityLayer = SkyMath.SkyLayerFor(cam.cullingMask);
             Field(scaledCamera, toBody * -1, axis, side, sight.Normalized, radius, inNucleus, unityLayer);
-            foreach (SkyLayer l in all) l.End(scaledCamera, unityLayer);
+            foreach (SkyLayer l in all) l.End(scaledCamera, unityLayer, starShaders.Order);
             frontPass.Draw(cam, inFront);
+            if (lensSight != null && forLenses)
+                lensSight.Fill(cam, lateSky, flareSheets, FlareDepth(cam) / SkyMath.MetresPerScaledUnit, lensSky, starShaders, lensOver, theirHole, body,
+                               standingIn ? shadow : null, ShatteredWorld.LateGas());
             // Singularity's lens stays off while something else draws the hole, as it does while standing in
             SyncLens(axis, standingIn || (otherDrawsHole && outside < 1f && debugMode != 2));
             decor.Scan(body);
@@ -1036,7 +1148,9 @@ namespace PhoenixSky
             if (transitAt < 0f) return;
             double since = Time.realtimeSinceStartup - transitAt;
             if (since >= SkyTransit.Lasts) { transitAt = -1f; return; }
-            SkyTransit.Draw(transitStreaks, transitGlow, View(cam), transitColour, since, settings.GateLight, FlareDepth(cam));
+            // right before the camera: beside a gate its lens is nearer than where the flares are laid
+            SkyTransit.Draw(transitStreaks, transitGlow, View(cam), transitColour, since, settings.GateLight,
+                            3 * cam.nearClipPlane * SkyMath.MetresPerScaledUnit);
         }
 
         // A fast star ploughing through the gas round the black hole raises a bow ahead of it.
@@ -1055,7 +1169,7 @@ namespace PhoenixSky
             Vector3d moved = s.orbit.getPositionAtUT(ut + 30) - s.orbit.getPositionAtUT(ut);
             shows *= (float)SkyActivity.BowStrength(moved.magnitude / 30);
             if (!(shows > 0.01f)) return;
-            SkyActivity.Bow(coronaWisps, coronaLoops, rel, V(moved), standoff, new Rgba(star.Colour.r, star.Colour.g, star.Colour.b, 1f),
+            SkyActivity.Bow(starGas, bowShell, rel, V(moved), standoff, new Rgba(star.Colour.r, star.Colour.g, star.Colour.b, 1f),
                             Time.realtimeSinceStartup, shows);
         }
 
@@ -1085,7 +1199,8 @@ namespace PhoenixSky
             return new FlareView
             {
                 Forward = new Vec3d(f.x, f.y, f.z), Right = new Vec3d(r.x, r.y, r.z), Up = new Vec3d(u.x, u.y, u.z),
-                TanHalfHeight = Math.Tan(cam.fieldOfView * Math.PI / 360), Aspect = cam.aspect
+                TanHalfHeight = Math.Tan(cam.fieldOfView * Math.PI / 360), Aspect = cam.aspect,
+                Blinded = MapView.MapIsEnabled || HighLogic.LoadedScene == GameScenes.TRACKSTATION ? 1 : SkyFlare.FromACraft
             };
         }
 
@@ -1101,13 +1216,24 @@ namespace PhoenixSky
                 Vec3d rel = Seen(b, cam, camWorld);
                 double d = rel.Length;
                 if (!(d > 0) || d >= distance) continue;
-                double size = b == body ? b.Radius * SkyShapes.ShadowRadii : b.Radius;
-                double blocker = Math.Asin(Math.Min(1.0, size / d));
+                double blocker = Math.Asin(Math.Min(1.0, Hides(b, rel, d, direction) / d));
                 double apart = Math.Acos(Math.Max(-1.0, Math.Min(1.0, Vec3d.Dot(rel, direction) / d)));
                 visible *= SkyFlare.Uncovered(apart, blocker, own);
                 if (visible < 0.01) return 0;
             }
             return visible;
+        }
+
+        // How far from its middle a body hides what is behind it, on the side on which a line of sight passes it: the black hole out to its shadow, a
+        // star out to the edge of the face painted over its ball.
+        double Hides(CelestialBody b, Vec3d rel, double away, Vec3d direction)
+        {
+            if (b == body) return b.Radius * SkyShapes.ShadowRadii;
+            if (b.Radius > 0.01 * away)              // of a smaller one no one could see the difference
+                foreach (StarLook star in settings.Stars)
+                    if (star.Found == b)
+                        return star.Faced ? b.Radius * StarImpostor.Edge(star.Glow, rel, b.Radius, V(Pole(star.Glow)), direction) : b.Radius;
+            return b.Radius;
         }
 
         // how much of a star's corona shows from here
@@ -1140,7 +1266,13 @@ namespace PhoenixSky
                     face.a = Mathf.Clamp01(corona);
                     SkyCorona.Disk(coronaLoops, rel, right, up, s.Radius, face);
                 }
-                SkyCorona.Draw(coronaRays, coronaWisps, coronaLoops, rel, right, up, s.Radius, g, colour, Time.realtimeSinceStartup, corona,
+                Vec3d pole = V(Pole(g));
+                // one whose ball is not ours to draw (the magnetar) has its light from the shader all the same
+                if (settings.Surfaces && !hasFace && settings.StarShaders && starShaders.Ready
+                    && StarImpostor.Fill(starNumbers, rel, V(Planetarium.Rotation * new Vector3d(0, 1, 0)), pole, s.Radius, g, colour,
+                                         Time.realtimeSinceStartup, 0f, Mathf.Clamp01(corona)))
+                    star.Shaded = starShaders.Draw(starNumbers, proxyRadius, eyeAt, eyeLayer);
+                SkyCorona.Draw(coronaRays, coronaWisps, coronaLoops, rel, right, up, pole, s.Radius, g, colour, Time.realtimeSinceStartup, corona,
                                !star.Shaded);
                 if (!star.Said)
                 {
@@ -1168,7 +1300,7 @@ namespace PhoenixSky
             for (int i = 0; i < drawn; i++)
             {
                 PendingFlare f = flares[brightest[i]];
-                SkyFlare.Draw(flat, view, f.At, f.Style, f.Colour, Time.realtimeSinceStartup, (float)strengths[i], FlareDepth(cam), f.Radius);
+                SkyFlare.Draw(flat, view, f.At, f.Style, f.Colour, Time.realtimeSinceStartup, (float)strengths[i], FlareDepth(cam), f.Radius, strengths[i] / f.Strength);
             }
         }
 
@@ -1182,7 +1314,9 @@ namespace PhoenixSky
             // looked at straight down its axis the near corona would lie over the shadow: it fades out there
             double aside = SkyShapes.Smooth(0.2, 0.6, Vec3d.Cross(toward, axis).Length);
             double size = SkyCorona.LampRadii * rs, height = SkyCorona.LampHeightRadii * rs;
-            float light = (float)(settings.CoronaLight * day * aside * SkyShapes.Smooth(0.002, 0.01, 4 * size / distance));
+            // once the hole is big on screen the lamps and their flare would stand off it like a star of their own
+            double seen = SkyShapes.Smooth(0.0030, 0.0075, rs / distance);
+            float light = (float)(settings.CoronaLight * day * aside * SkyShapes.Smooth(0.002, 0.01, 4 * size / distance) * (1 - 0.75 * seen));
             Vec3d nearSide = Vec3d.Dot(axis, toward) < 0 ? axis : axis * -1;
             for (int end = -1; end <= 1; end += 2)
             {
@@ -1194,12 +1328,15 @@ namespace PhoenixSky
             }
 
             // the flare comes from the near corona
-            Vec3d from = at + nearSide * height;
-            double strength = flare * aside;
+            Vec3d from = at + axis * (SkyCorona.LampSide(Vec3d.Dot(axis, toward)) * height);
+            double strength = flare * aside * (1 - seen);
+            if (late)
+                shapes.PhotonRing(nearRing, at, axis, rs, 2 * Math.Tan(cam.fieldOfView * Math.PI / 360) / Math.Max(1, cam.pixelHeight),
+                                  (float)(settings.CoronaLight * day * SkyShapes.Smooth(0.0012, 0.003, rs / distance)));
             if (!(strength > 0.02)) return;
             strength *= Visible(cam, camWorld, hole, from, 4 * rs);
             if (strength > 0.02)
-                SkyFlare.Draw(late ? frontFlat : flat, View(cam), from, g, colour, Time.realtimeSinceStartup, (float)strength, FlareDepth(cam));
+                SkyFlare.Draw(flat, View(cam), from, g, colour, Time.realtimeSinceStartup, (float)strength, FlareDepth(cam));
         }
 
         // the small black hole of the nucleus: the same, to its own size and tilt
@@ -1285,6 +1422,7 @@ namespace PhoenixSky
             float farClip = cam.farClipPlane;
             foreach (StarLook star in settings.Stars)
             {
+                star.Faced = false;
                 if (star.Found == null)
                 {
                     if (Time.realtimeSinceStartup < star.NextSearch) continue;
@@ -1316,8 +1454,7 @@ namespace PhoenixSky
                 double size = angle * distance;
                 Color c = star.Colour;
                 // where the face can be seen, the soft glint gives way to it
-                float face = Face(star, rel, distance, day);
-                Magnetar(star, rel, distance, day);
+                float face = Face(star, cam, rel, distance, day);
                 Pair(star, cam, camWorld, rel, day);
                 fade *= 1f - 0.8f * face * (float)SkyShapes.Smooth(0.002, 0.006, s.Radius / distance);
                 if (fade > 0.01f)
@@ -1340,6 +1477,7 @@ namespace PhoenixSky
                 {
                     if (star.Look == "hole") SmallHoleGlows(star, cam, camWorld, rel, distance, day);
                     else Glows(star, cam, camWorld, rel, distance, right, up, day);
+                    Magnetar(star, rel, distance, day);
                 }
                 // gas clouds are only drawn from inside the nucleus: they thin away on the way out
                 float inside = 1f - (float)SkyShapes.Smooth(0.2, 0.5, outside);

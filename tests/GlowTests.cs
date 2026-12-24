@@ -7,6 +7,7 @@ public static class CoronaShapeTests
 {
     const double Radius = 5e8;
     static readonly Vec3d Centre = new Vec3d(0, 0, 6e9), Right = new Vec3d(1, 0, 0), Up = new Vec3d(0, 1, 0);
+    static readonly Vec3d Pole = new Vec3d(0.25, 1, -0.3).Normalized;
     static readonly Rgba Tint = new Rgba(0.6f, 0.8f, 1f, 1f);
 
     static readonly string[] Kinds = { "hot", "blue", "wolf", "variable", "orange", "red", "supergiant", "dust", "magnetar", "dwarf" };
@@ -14,7 +15,7 @@ public static class CoronaShapeTests
     static RecordingMesh[] Draw(GlowStyle style, double seconds, float strength = 1f)
     {
         RecordingMesh[] m = { new RecordingMesh(), new RecordingMesh(), new RecordingMesh() };
-        SkyCorona.Draw(m[0], m[1], m[2], Centre, Right, Up, Radius, style, Tint, seconds, strength);
+        SkyCorona.Draw(m[0], m[1], m[2], Centre, Right, Up, Pole, Radius, style, Tint, seconds, strength);
         return m;
     }
 
@@ -29,7 +30,7 @@ public static class CoronaShapeTests
             {
                 // with the two skins left out, what is left in the second mesh is the shells; a faded one is not drawn
                 RecordingMesh[] m = { new RecordingMesh(), new RecordingMesh(), new RecordingMesh() };
-                SkyCorona.Draw(m[0], m[1], m[2], Centre, Right, Up, Radius, s, Tint, seconds, 1f, false);
+                SkyCorona.Draw(m[0], m[1], m[2], Centre, Right, Up, Pole, Radius, s, Tint, seconds, 1f, false);
                 int round = SkyCorona.Around + 1;
                 const int rows = 5;
                 Check.True(m[1].Positions.Count % (round * rows) == 0, kind + " shells are five rows wide");
@@ -66,12 +67,14 @@ public static class CoronaShapeTests
             int vertices = 0;
             for (double t = 0; t < 200; t += 13.7)
                 foreach (RecordingMesh m in Draw(s, t))
-                    foreach (Vec3d p in m.Positions)
+                    for (int i = 0; i < m.Positions.Count; i++)
                     {
+                        Vec3d p = m.Positions[i];
                         vertices++;
                         double out_ = (p - Centre).Length / Radius;
                         Check.True(!p.IsBad, kind + " vertex is a number");
-                        Check.True(out_ <= s.Reach * 1.2 + 0.01, kind + " reaches " + out_ + " radii, allowed " + s.Reach);
+                        // (a shell's outermost row has no light: it is only what the last of it fades to)
+                        if (m.Colours[i].a > 0) Check.True(out_ <= s.Reach * 1.2 + 0.01, kind + " reaches " + out_ + " radii, allowed " + s.Reach);
                     }
             Check.True(vertices > 100, kind + " draws something");
         }
@@ -121,7 +124,7 @@ public static class CoronaShapeTests
         GlowStyle a = GlowStyles.For("blue", "PHA_S1"), b = GlowStyles.For("blue", "PHA_S2"), again = GlowStyles.For("blue", "PHA_S1");
         Check.True(a.Seed != b.Seed, "own seed");
         Check.True(Math.Abs(a.SpikeAngle - b.SpikeAngle) > 1e-3 && Math.Abs(a.Reach - b.Reach) > 1e-3, "own shape");
-        Check.True(a.Seed == again.Seed && a.Reach == again.Reach && a.Spin == again.Spin, "the same every time");
+        Check.True(a.Seed == again.Seed && a.Reach == again.Reach && a.Flow == again.Flow && a.Wind == again.Wind && a.Grain == again.Grain, "the same every time");
     }
 
     // a star too far off for the camera to draw as a ball must not be left as a hollow ring of corona
@@ -189,13 +192,26 @@ public static class CoronaShapeTests
             GlowStyle s = GlowStyles.For(kind, "PHA_" + kind);
             if (s.Wisps <= 0 || s.Shells > 0) continue;                // thrown-off shells are rings on purpose
             s.Twist = 0;                                               // measure along the spoke and round the circle
-            RecordingMesh wisps = Draw(s, 5)[1];
-            int rows = wisps.Positions.Count / (SkyCorona.Around + 1), mid = rows / 2;
-            double tall = (wisps.Positions[mid + 1] - wisps.Positions[mid]).Length / Math.Abs(wisps.Vs[mid + 1] - wisps.Vs[mid])
-                          / OutwardCells;
-            double wide = (wisps.Positions[mid + rows] - wisps.Positions[mid]).Length / Math.Abs(wisps.Us[mid + rows] - wisps.Us[mid])
-                          / AroundCells;
-            Check.True(tall > wide, kind + " clouds are " + tall / wide + " as tall as wide");
+            // all the way round and at many moments: where a tongue is short its clouds are too, and one spoke says nothing of the star
+            double sum = 0;
+            int spokes = 0, squat = 0;
+            for (double t = 5; t < 200; t += 19)
+            {
+                RecordingMesh wisps = Draw(s, t)[1];
+                int rows = wisps.Positions.Count / (SkyCorona.Around + 1);
+                for (int a = 0; a < SkyCorona.Around; a++)
+                {
+                    int mid = a * rows + rows / 2;
+                    double tall = (wisps.Positions[mid + 1] - wisps.Positions[mid]).Length / Math.Abs(wisps.Vs[mid + 1] - wisps.Vs[mid])
+                                  / OutwardCells;
+                    double wide = 2 * Math.PI * (wisps.Positions[mid] - Centre).Length / SkyCorona.Around / Math.Abs(wisps.Us[mid + rows] - wisps.Us[mid])
+                                  / AroundCells;
+                    sum += tall / wide;
+                    if (tall < wide) squat++;
+                    spokes++;
+                }
+            }
+            Check.True(sum > 1.2 * spokes && squat < 0.35 * spokes, kind + " clouds are " + sum / spokes + " as tall as wide, and wider than tall on " + 100 * squat / spokes + "% of its spokes");
         }
     }
 
@@ -213,19 +229,88 @@ public static class CoronaShapeTests
         }
     }
 
-    // thick prominences read as orange hoops fixed to the star
-    public static void ProminencesAreThinThreads()
+    static double High(RecordingMesh m, int pair) { return ((m.Positions[pair] + m.Positions[pair + 1]) * 0.5 - Centre).Length / Radius; }
+
+    // Of one shape and even all along, prominences read as orange hoops fixed to the star. Some are arches, with both feet on
+    // the star; some are low walls and leaning pillars, which stand on one and thin out to nothing at the top.
+    public static void ProminencesAreArchesWallsAndPillarsNoneOfThemEven()
     {
         foreach (string kind in new[] { "orange", "red", "supergiant" })
-            for (double t = 1; t < 90; t += 7.3)
+        {
+            int arches = 0, standing = 0;
+            for (double t = 1; t < 400; t += 7.3)
             {
-                RecordingMesh strands = Draw(GlowStyles.For(kind, "PHA_R3"), t)[2];
-                // pairs of points across the strand, one after another
-                for (int i = 0; i + 1 < strands.Positions.Count; i += 2)
+                RecordingMesh gas = Draw(GlowStyles.For(kind, "PHA_R3"), t)[2];
+                foreach (List<int> r in GasLines.Of(gas))
                 {
-                    double wide = (strands.Positions[i + 1] - strands.Positions[i]).Length / Radius;
-                    Check.True(wide <= 0.065, kind + " loop is " + wide + " radii thick");
+                    double top = 0;
+                    float bright = 0, dim = 1;
+                    foreach (int i in r)
+                    {
+                        top = Math.Max(top, High(gas, i));
+                        bright = Math.Max(bright, gas.Colours[i].a);
+                        dim = Math.Min(dim, gas.Colours[i].a);
+                    }
+                    if (bright < 0.04f || top < 1.08) continue;
+                    if (High(gas, r[r.Count - 1]) < 1.04) arches++;
+                    else
+                    {
+                        standing++;
+                        Check.True(gas.Colours[r[r.Count - 1]].a < 0.02f, kind + " ends in a cut edge, " + gas.Colours[r[r.Count - 1]].a + " bright, at " + t);
+                    }
+                    Check.True(dim < 0.5f * bright, kind + " has an even hoop at " + t + ": " + dim + " to " + bright);
                 }
+            }
+            Check.True(arches > 20 && standing > 20, kind + ": " + arches + " bands in arches, " + standing + " in walls and pillars");
+        }
+    }
+
+    // A pillar thins out all the way up: with its full light up to where it bends over it was a club.
+    public static void APillarThinsOutTowardsItsTop()
+    {
+        foreach (string kind in new[] { "orange", "red", "supergiant" })
+        {
+            double low = 0, high = 0;
+            for (double t = 1; t < 400; t += 7.3)
+            {
+                RecordingMesh gas = Draw(GlowStyles.For(kind, "PHA_R3"), t)[2];
+                foreach (List<int> r in GasLines.Of(gas).FindAll(l => l.Count == 22))
+                    for (int i = 0; i < r.Count; i++)
+                    {
+                        double q = i / 21.0, light = gas.Colours[r[i]].a * GasLines.Half(gas, r[i]);
+                        if (q > 0.25 && q < 0.45) low += light;
+                        else if (q > 0.80 && q < 0.92) high += light;
+                    }
+            }
+            Check.True(low > 0 && high < 0.07 * low, kind + "'s pillars have " + high / low + " of the light near their tops that they have low down");
+        }
+    }
+
+    // Wherever it is seen from, a prominence has its foot on the star: just under its skin, which on one that spins fast is
+    // farther out at its waist than at its poles. Only the star shader draws it so: without it the ball is round, and gas standing on
+    // the wide waist hung in the air.
+    public static void ProminencesStandOnTheStar()
+    {
+        foreach (string kind in new[] { "orange", "blue" })
+            foreach (bool round in new[] { false, true })
+            foreach (double away in new[] { 1.5, 3, 12 })
+            {
+                GlowStyle s = GlowStyles.For(kind, "PHA_K2");
+                Vec3d centre = new Vec3d(0, 0, away * Radius);
+                int found = 0;
+                for (double t = 1; t < 60; t += 7.3)
+                {
+                    RecordingMesh gas = new RecordingMesh();
+                    SkyCorona.Draw(new RecordingMesh(), new RecordingMesh(), gas, centre, Right, Up, Pole, Radius, s, Tint, t, 1f, round);
+                    foreach (List<int> r in GasLines.Of(gas))
+                    {
+                        Vec3d foot = ((gas.Positions[r[0]] + gas.Positions[r[0] + 1]) * 0.5 - centre) * (1 / Radius);
+                        double up = Vec3d.Dot(foot.Normalized, Pole), skin = round ? 1 : 1 + s.Flat * (1 - up * up);
+                        Check.True(foot.Length > 0.965 * skin && foot.Length < 1.012 * skin, "from " + away + " radii a foot of a " + kind + " star's gas stands at " + foot.Length + ", its skin at " + skin);
+                        found++;
+                    }
+                }
+                Check.True(found > 20, kind + " has prominences: " + found);
             }
     }
 
@@ -356,7 +441,7 @@ public static class LensFlareTests
             }
     }
 
-    // spikes and a ring belong to a point of light: across a star whose face you can see they are scratches
+    // spikes, a streak and a ring belong to a point of light: across a star whose face you can see they are scratches
     public static void AStarWhoseFaceShowsHasNoStarburstAcrossIt()
     {
         Vec3d star = new Vec3d(0, 0, 1e12);
@@ -365,9 +450,9 @@ public static class LensFlareTests
         SkyFlare.Draw(Layers(out far), View(), star, GlowStyles.For("hot", "PHA_D1"), Tint, 2, 1f, Depth, 0.01 * half);
         SkyFlare.Draw(Layers(out near), View(), star, GlowStyles.For("hot", "PHA_D1"), Tint, 2, 1f, Depth, 0.35 * half);
         Check.True(far[1].Quads.Count > 2 && far[4].Quads.Count == 3, "a point has rays and a ring");
-        Check.True(near[1].Quads.Count == 2, "only the streak is left: " + near[1].Quads.Count);
+        Check.True(near[1].Quads.Count == 0, "none of them is left: " + near[1].Quads.Count);
         Check.True(near[4].Quads.Count == 0, "no ring");
-        Check.True(near[1].Colours[0].a < 0.6f * far[1].Colours[0].a, "the streak is gentler too");
+        Check.True(near[0].Quads.Count > 0, "but it still glows");
     }
 
     public static void APlanetInTheWayPutsTheFlareOut()

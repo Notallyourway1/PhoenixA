@@ -8,7 +8,7 @@ namespace PhoenixSky
 {
     // Gives the mods that draw air, seas, clouds and rings the right sun at this pack's worlds. Scatterer and Kopernicus'
     // rings take its direction from single precision places, which on a world seen from another star's system point anywhere.
-    // EVE takes Kerbol for the sun of every world there is. And Singularity's lenses keep the game's sunlight from failing.
+    // EVE, Deferred and Realistic Volumetric Aurorae take Kerbol for the sun of every world there is. And Singularity's lenses keep the game's sunlight from failing.
     static class SkyMods
     {
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -27,9 +27,18 @@ namespace PhoenixSky
                 Patches.Fit("the shadows of clouds fall away from Kerbol", HookGround);
                 Patches.Fit("eclipses are Kerbol's", HookEclipses);
             }
+            if (Patches.Class("Deferred.Deferred") != null)
+                Patches.Fit("crystals, ice and leaves glow as if Kerbol were their sun", HookDrawn);
+            if (Patches.Class("RVA.ScaledAuroraInstance") != null)
+                Patches.Fit("auroras fade in Kerbol's daylight", HookAuroras);
             Patches.Fit("the shadow on rings seen from another system may be wrong", HookRings);
             if (Patches.Class("Singularity.SingularityObject") != null)
+            {
                 Patches.Fit("as a flight starts, the game's sunlight may fail for crafts with a lens before their star", HookLenses);
+                Patches.Fit("beside a wormhole every picture round its ring is drawn each frame", LensViews.Hook);
+                Patches.Fit("wormholes and black holes may show one side of the sky on every side", LensSky.Hook);
+                Patches.Fit("very far off, a lens may be left out of the picture, with an error every frame", LensStack.Hook);
+            }
         }
 
         // ---- Singularity ----
@@ -59,7 +68,7 @@ namespace PhoenixSky
         public static void EachFrame(CelestialBody here)
         {
             if (smoothing != null && jumped) Forget();
-            if (ground != null || volume != null) LightGround(here);
+            if (ground != null || volume != null || drawnLight != null) LightGround(here);
         }
 
         // ---- Scatterer ----
@@ -149,6 +158,74 @@ namespace PhoenixSky
                 }
         }
 
+        // ---- Deferred ----
+
+        // Deferred tells the shaders that fill its buffers which way the sun stands, and Parallax lights by that whatever
+        // glows of itself: ice, leaves and the insides of crystals. It looks for a light named SunLight, once, as its camera
+        // is made. That is Kerbol's: the crystals of another star's world were dark, or lit on their night side.
+        static FieldInfo drawnLight, drawnBy;
+        static Light nearSun;
+
+        static void HookDrawn()
+        {
+            Type light = Patches.Class("Deferred.ForwardRenderingCompatibility");
+            if (light == null) return;          // older ones do not tell them
+            FieldInfo sun = Patches.Field(light, "targetLight", typeof(Light));
+            drawnBy = Patches.Field(light, "targetCamera", typeof(Camera));
+            Patches.Before(Patches.Method(light, "OnPreRender", 0), typeof(SkyMods), "BeforeDrawn");
+            drawnLight = sun;
+        }
+
+        // Only for cameras that draw the ground: the map's space, the editors and the menu have lights of their own.
+        static void BeforeDrawn(object __instance)
+        {
+            if (nearSun == null || (HighLogic.LoadedScene != GameScenes.FLIGHT && HighLogic.LoadedScene != GameScenes.SPACECENTER)) return;
+            Camera by = drawnBy.GetValue(__instance) as Camera;
+            if (by == null || (by.cullingMask & (1 << 15)) == 0) return;
+            if (!ReferenceEquals(drawnLight.GetValue(__instance), nearSun)) drawnLight.SetValue(__instance, nearSun);
+        }
+
+        // ---- Realistic Volumetric Aurorae ----
+
+        // An aurora fades where the sun stands in its sky, and comes back while the world's parent hides that sun. The mod takes
+        // Kerbol for it on every world. On Faruna, whose star stood 69 degrees from there, a storm shone at its night strength over
+        // sunlit ground. So the world's own star is lent to it as the game's sun while it works that out, once a frame for what the
+        // map shows of each world and once for the world you are at, and nothing else runs in between.
+        static FieldInfo farAurora, nearAurora;
+        static CelestialBody gamesSun;
+
+        static void HookAuroras()
+        {
+            Type far = Patches.Class("RVA.ScaledAuroraInstance"), near = Patches.Class("RVA.RVAFlightSetup");
+            if (near == null) throw new Exception("another kind of Realistic Volumetric Aurorae");
+            farAurora = Patches.Field(far, "body", typeof(CelestialBody));
+            nearAurora = Patches.Field(near, "body", typeof(CelestialBody));
+            MethodInfo farDrawn = Patches.Method(far, "LateUpdate", 0), nearDrawn = Patches.Method(near, "LateUpdate", 0);
+            // the way back first: alone it does nothing, while a sun lent without it would stay
+            Patches.Finally(farDrawn, typeof(SkyMods), "SunBack");
+            Patches.Before(farDrawn, typeof(SkyMods), "LendSun");
+            Patches.Finally(nearDrawn, typeof(SkyMods), "SunBack");
+            Patches.Before(nearDrawn, typeof(SkyMods), "LendSun");
+        }
+
+        static void LendSun(object __instance)
+        {
+            if (gamesSun != null || Planetarium.fetch == null || Planetarium.fetch.Sun == null) return;
+            FieldInfo of = farAurora.DeclaringType.IsInstanceOfType(__instance) ? farAurora : nearAurora;
+            Sun star = StarFor(of.GetValue(__instance) as CelestialBody);
+            if (star == null || star.sun == Planetarium.fetch.Sun) return;
+            gamesSun = Planetarium.fetch.Sun;
+            Planetarium.fetch.Sun = star.sun;
+        }
+
+        // run however that went, even if it threw
+        static void SunBack()
+        {
+            if (gamesSun == null) return;
+            if (Planetarium.fetch != null) Planetarium.fetch.Sun = gamesSun;
+            gamesSun = null;
+        }
+
         // ---- EVE ----
 
         static readonly FieldInfo MapLight = typeof(Sun).GetField("scaledSunLight", Any);
@@ -217,6 +294,7 @@ namespace PhoenixSky
             if (star == null) star = Sun.Instance;
             Light right = star == null ? null : star.GetComponent<Light>();
             if (right == null) return;
+            nearSun = right;
             object lit = volume == null ? null : volume.GetValue(null);
             if (lit != null && !ReferenceEquals(volumeLight.GetValue(lit), right)) volumeLight.SetValue(lit, right);
             object manager = ground == null ? null : ground.GetValue(null);

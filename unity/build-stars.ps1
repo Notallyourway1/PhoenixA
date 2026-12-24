@@ -20,7 +20,7 @@ if (-not $Unity -or -not (Test-Path $Unity)) { throw 'Unity.exe not found: insta
 $plugin = Join-Path $here 'Assets\Editor\Plugin'
 Remove-Item $plugin -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $plugin | Out-Null
-foreach ($file in 'SkyMath', 'SkyShapes', 'SkyTextures', 'SkyCorona', 'SkySurface', 'SkyWind', 'SkyActivity', 'SkyFlare', 'SkyArt', 'StarImpostor') {
+foreach ($file in 'SkyMath', 'SkyShapes', 'JetKnots', 'SkyTextures', 'SkyCorona', 'StarBuild', 'SkySurface', 'SkyWind', 'SkyGas', 'SkyEruptions', 'SkyActivity', 'SkyFlare', 'SkyArt', 'StarImpostor', 'StarOrder') {
     Copy-Item (Join-Path $root "src\plugin\$file.cs") $plugin
 }
 Copy-Item (Join-Path $root 'tests\RecordingMesh.cs') $plugin

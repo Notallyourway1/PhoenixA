@@ -18,7 +18,7 @@ namespace PhoenixSky
             public MeshRenderer Renderer;
             public RenderTexture Map;               // what it shows, drawn by Singularity
             public FieldInfo Through;               // the map of the lens it looks into, for a gate
-            public float Radius;                    // of the lens, in scaled space
+            public float Radius;                    // that decides how near it has to be, in scaled space (SkyGate.KeptRadius)
             public float NextSearch;
             public bool Near, SwitchedOff;
         }
@@ -27,6 +27,7 @@ namespace PhoenixSky
         readonly Lens[] lenses;
         readonly bool[] near, wanted;
         readonly int[] looksInto;
+        readonly Func<int, int> shown;      // kept: one made anew each frame would be garbage
         bool told, broken;
 
         public LensMemory(List<string> bodies)
@@ -36,6 +37,19 @@ namespace PhoenixSky
             near = new bool[lenses.Length];
             wanted = new bool[lenses.Length];
             looksInto = new int[lenses.Length];
+            shown = Shown;
+        }
+
+        // which lens this one shows the inside of, or -1
+        int Shown(int i)
+        {
+            Lens l = lenses[i];
+            if (l.Object == null || l.Through == null) return -1;
+            RenderTexture seen = MapOf(l.Through.GetValue(l.Object) as Component);
+            if (seen == null) return -1;
+            for (int j = 0; j < lenses.Length; j++)
+                if (lenses[j].Map == seen) return j;
+            return -1;
         }
 
         // Singularity reads its settings from the loaded configs anew in every scene it starts in, so making the size
@@ -77,15 +91,8 @@ namespace PhoenixSky
                     double pixels = SkyGate.LensPixels(l.Radius, (l.Object.transform.position - eye).magnitude, Screen.height, scaled.fieldOfView);
                     near[i] = l.Near = SkyGate.LensNear(pixels, l.Near);
                 }
-                for (int i = 0; i < lenses.Length; i++)
-                {
-                    if (!near[i] || lenses[i].Through == null) continue;
-                    RenderTexture seen = MapOf(lenses[i].Through.GetValue(lenses[i].Object) as Component);
-                    if (seen == null) continue;
-                    for (int j = 0; j < lenses.Length; j++)
-                        if (lenses[j].Map == seen) looksInto[i] = j;
-                }
-                SkyGate.MapsWanted(near, looksInto, wanted);
+                SkyGate.Trace(near, looksInto, shown, LensViews.OneDeep);
+                SkyGate.MapsWanted(near, looksInto, wanted, LensViews.OneDeep);
 
                 int released = 0;
                 for (int i = 0; i < lenses.Length; i++)
@@ -139,12 +146,15 @@ namespace PhoenixSky
                 if (c == null || c.GetType().Name != "SingularityObject") continue;
                 Type type = c.GetType();
                 FieldInfo radius = type.GetField("enclosingMeshRadius", Any), renderer = type.GetField("singularityMeshRenderer", Any),
-                          cube = type.GetField("singularityCubeMap", Any);
-                if (radius == null || renderer == null || cube == null) throw new MissingFieldException("this Singularity is built differently");
+                          cube = type.GetField("singularityCubeMap", Any), gravity = type.GetField("gravity", Any),
+                          target = type.GetField("wormholeTarget", Any);
+                if (radius == null || renderer == null || cube == null || gravity == null || target == null)
+                    throw new MissingFieldException("this Singularity is built differently");
                 MeshRenderer drawn = renderer.GetValue(c) as MeshRenderer;
                 RenderTexture map = MapOf(cube.GetValue(c) as Component);
                 if (drawn == null || map == null) return false;         // still being set up
-                l.Radius = Convert.ToSingle(radius.GetValue(c));
+                l.Radius = (float)SkyGate.KeptRadius(Convert.ToDouble(radius.GetValue(c)), Convert.ToDouble(gravity.GetValue(c)),
+                                                     !string.IsNullOrEmpty(target.GetValue(c) as string));
                 l.Renderer = drawn;
                 l.Map = map;
                 l.Through = type.GetField("wormholeCubeMap", Any);

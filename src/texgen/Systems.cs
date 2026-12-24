@@ -15,6 +15,7 @@ namespace PhoenixTex
         public double BandScale = 17, Turbulence = 0.085, Contrast = 1;
         public string Mark = "";             // the one thing in its sky no other giant has (Giants.cs)
         public string WaveLength = "0.47,0.60,0.72,0.5";     // colour of its sky
+        public double Veil = 0.06;           // how much haze lies over its bands seen from orbit (Scatterer's exposure)
         public int RingInner, RingOuter;   // thousandths of the radius; 0: no ring
         internal volatile object Built;      // its weather, made once from the seed (Giants.cs)
     }
@@ -31,6 +32,10 @@ namespace PhoenixTex
         public double Sea;                 // living worlds: above 0 raises the sea
         public bool Storms;                // lightning in the clouds
         public byte[] CloudTint;           // r,g,b of its cloud and haze
+        // Metres from the middle to where most of the ground lies, for a world so torn that its deepest ground is far under the
+        // rest: its radius, where the game counts heights from, is under the deepest (0: the ground lies about at the radius)
+        public double Ground;
+        public double Turned;              // degrees it is turned at the start of a game
     }
 
     // The worlds that circle some of the nucleus stars, and the config that places them. This is the one
@@ -202,6 +207,10 @@ namespace PhoenixTex
         static string Hex(Biome b) { return "#" + b.R.ToString("x2") + b.G.ToString("x2") + b.B.ToString("x2"); }
         static string NoSpaces(string s) { return s.Replace(" ", ""); }
 
+        // Where the game keeps the shape of the stars and giants, all one and the same ball, and that of the gates, all one
+        // point. Each lot has one file between them: the game reads every such file at each start and holds on to it.
+        public const string BallFile = "PhoenixA/Cache/PHA_Ball.bin", GateFile = "PhoenixA/Cache/PHA_Gate.bin";
+
         // Where the game keeps a solid world's shape as seen from space. It makes that file once and goes on using it,
         // whatever happens to the ground, so the name carries a mark of all that shapes the ground: new ground, new file.
         // shape: the numbers as the config has them. heightMap: the height map's file.
@@ -289,21 +298,31 @@ namespace PhoenixTex
 
         static double SeaRough(double deformity) { return Math.Round(deformity * 0.0067); }       // the fine noise of a living world
 
-        // What a living world's height map is lowered by, so that its sea is at 0: the map has the coast at 0.40, less half the noise.
+        // The finest bumps, at the size of a lander's surroundings, which no map could hold: their height in metres, and how
+        // close together they stand (a few hundred metres apart on any world).
+        public static double Bumps(string kind) { return kind == "Temperate" ? 14 : kind == "Frozen" ? 12 : 20; }
+        public static double BumpFrequency(double radius) { return Math.Max(60, Math.Round(radius / 700)); }
+
+        // What a living world's height map is lowered by, so that its sea is at 0: the map has the coast at 0.40, less half of
+        // both noises.
         public static double SeaOffset(double deformity)
         {
-            return -Math.Round(Worlds.NidelleSeaLevel * deformity + SeaRough(deformity) / 2);
+            return -Math.Round(Worlds.NidelleSeaLevel * deformity + (SeaRough(deformity) + Bumps("Temperate")) / 2);
         }
 
         static void WriteSolid(StringBuilder t, PlanetSpec p, string maps)
         {
             Biome[] biomes = Worlds.KindBiomes(p.Kind);
-            double r = p.Radius;
+            double r = p.Ground > 0 ? p.Ground : p.Radius, over = p.Ground > 0 ? p.Deformity : 0;       // over: heights count from above this
             bool sea = p.Kind == "Temperate";
-            double rough = sea ? SeaRough(p.Deformity) : Math.Round(p.Deformity * 0.02);
+            // between these heights the real ground gives way to the far picture: the game counts them, too, from the radius
+            double near = over + Math.Max(10000, 0.15 * r), gone = near + Math.Max(10000, 0.15 * r);
+            double rough = sea ? SeaRough(p.Deformity) : p.Ground > 0 ? Math.Round(p.Ground * 0.0012) : Math.Round(p.Deformity * 0.02);
             double offset = sea ? SeaOffset(p.Deformity) : 0;
             string frequency = "24", octaves = "5", persistence = "0.5", seed = p.Index.ToString(Inv);
-            string[] shape = { N(p.Radius), sea ? "sea" : "dry", N(offset), N(p.Deformity), N(rough), frequency, octaves, persistence, seed };
+            string bumps = N(Bumps(p.Kind)), bumpFrequency = N(BumpFrequency(r)), bumpSeed = N(p.Index + 500);
+            string[] shape = { N(p.Radius), sea ? "sea" : "dry", N(offset), N(p.Deformity), N(rough), frequency, octaves, persistence, seed,
+                               bumps, bumpFrequency, bumpSeed };
             Head(t, p, CacheFile("PHA_" + p.Name, shape, File.ReadAllBytes(Path.Combine(maps, p.Name + "_Height.png"))));
             // air comes with the stock world it is copied from: Laythe's is breathable (and keeps its sea), Duna's thin, Eve's thick
             string template = p.Air == null ? "Moho" : p.Air == "Breathable" ? "Laythe" : p.Air == "Thin" ? "Duna" : "Eve";
@@ -318,8 +337,10 @@ namespace PhoenixTex
             t.Append("\t\t\tsphereOfInfluence = " + N(Soi(p)) + "\n");
             double[] steps = { 0, 0.03, 0.03, 0.07, 0.14, 0.29, 0.57, 1.07 };
             List<string> limits = new List<string>();
-            foreach (double s in steps) limits.Add(N(Math.Round(s * r / 1000) * 1000));
+            foreach (double s in steps) limits.Add(N(Math.Round(((s > 0 ? over : 0) + s * r) / 1000) * 1000));
+            if (p.Turned != 0) t.Append("\t\t\tinitialRotation = " + N(p.Turned) + "\n");
             t.Append("\t\t\ttimewarpAltitudeLimits = " + string.Join(" ", limits.ToArray()) + "\n");
+            if (over > 0) t.Append("\t\t\tmaxZoom = " + N(Math.Round(r * 1.5 / 1000) * 1000) + "\n");        // the map's camera keeps this far from its middle
             t.Append("\t\t\tbiomeMap = PhoenixA/Textures/PluginData/" + p.Name + "_Biomes.png\n");
             t.Append("\t\t\tBiomes\n\t\t\t{\n");
             for (int i = 0; i < biomes.Length; i++)
@@ -340,23 +361,32 @@ namespace PhoenixTex
             t.Append("\t\t\t\tinSpaceLowDataValue = " + Value(p, 9) + "\n\t\t\t\tinSpaceHighDataValue = " + Value(p, 8)
                      + "\n\t\t\t\trecoveryValue = " + Value(p, 12) + "\n");
             double above = p.Air == null ? 0 : p.Air == "Thick" ? 150000 : 90000;     // above the air
-            t.Append("\t\t\t\tspaceAltitudeThreshold = " + N(Math.Max(above, Math.Round(0.2 * r / 1000) * 1000)) + "\n");
+            t.Append("\t\t\t\tspaceAltitudeThreshold = " + N(Math.Max(above, Math.Round((over + 0.2 * r) / 1000) * 1000)) + "\n");
             t.Append("\t\t\t}\n\t\t}\n");
             Orbit(t, p);
-            string spec = p.Kind == "Frozen" ? "0.30,0.34,0.38,1" : p.Kind == "Molten" ? "0.12,0.08,0.05,1" : "0.05,0.045,0.04,1";
-            string shine = p.Kind == "Frozen" ? "0.4" : p.Kind == "Molten" ? "0.2" : "0.1";
-            t.Append("\t\tScaledVersion\n\t\t{\n\t\t\ttype = " + (p.Air == null ? "Vacuum" : "Atmospheric") + "\n\t\t\tOnDemand\n\t\t\t{\n");
+            // Its lava is hot: with the light, things end up at about 990 K. A kerbal takes 800, a lander can 1000. Kopernicus reads the heights of this curve from the middle.
+            if (p.Kind == "Shattered")
+                t.Append("\t\tHazardousBody\n\t\t{\n\t\t\tItem\n\t\t\t{\n\t\t\t\tambientTemp = 950\n\t\t\t\tAltitudeCurve\n\t\t\t\t{\n"
+                         + "\t\t\t\t\tkey = 0 1 0 0\n\t\t\t\t\tkey = " + N(p.Radius + 14000) + " 1 0 0\n\t\t\t\t\tkey = " + N(p.Radius + 32000) + " 0 0 0\n\t\t\t\t}\n\t\t\t}\n\t\t}\n");
+            string spec = p.Kind == "Frozen" ? "0.30,0.34,0.38,1" : p.Kind == "Molten" || p.Kind == "Shattered" ? "0.12,0.08,0.05,1" : "0.05,0.045,0.04,1";
+            string shine = p.Kind == "Frozen" ? "0.4" : p.Kind == "Molten" || p.Kind == "Shattered" ? "0.2" : "0.1";
+            t.Append("\t\tScaledVersion\n\t\t{\n\t\t\ttype = " + (p.Air == null ? "Vacuum" : "Atmospheric") + "\n" + (over > 0 ? "\t\t\tfadeStart = " + N(near) + "\n\t\t\tfadeEnd = " + N(gone) + "\n" : "") + "\t\t\tOnDemand\n\t\t\t{\n");
             t.Append("\t\t\t\ttexture = PhoenixA/Textures/PluginData/" + p.Name + "_Color.dds\n");
             t.Append("\t\t\t\tnormals = PhoenixA/Textures/PluginData/" + p.Name + "_Normal.dds\n\t\t\t}\n");
             if (p.Air == null) t.Append("\t\t\tMaterial\n\t\t\t{\n\t\t\t\tcolor = 1,1,1,1\n\t\t\t\tspecColor = " + spec + "\n\t\t\t\tshininess = " + shine + "\n\t\t\t}\n");
             t.Append("\t\t}\n");
-            t.Append("\t\tPQS\n\t\t{\n\t\t\tMods\n\t\t\t{\n");
-            t.Append("\t\t\t\tVertexHeightMap\n\t\t\t\t{\n\t\t\t\t\tmap = PhoenixA/Textures/PluginData/" + p.Name + "_Height.png\n");
+            t.Append("\t\tPQS\n\t\t{\n" + (over > 0 ? "\t\t\tfadeStart = " + N(near) + "\n\t\t\tfadeEnd = " + N(gone) + "\n\t\t\tdeactivateAltitude = " + N(gone + 10000) + "\n" : "")
+                     + "\t\t\tMods\n\t\t\t{\n");
+            // 16-bit heights (KopernicusExpansion): a byte would step the ground in terraces tens of metres high
+            t.Append("\t\t\t\tVertexHeightMap16\n\t\t\t\t{\n\t\t\t\t\tmap =PhoenixA/Textures/PluginData/" + p.Name + "_Height.png\n");
             t.Append("\t\t\t\t\toffset = " + N(offset) + "\n\t\t\t\t\tdeformity = " + N(p.Deformity) + "\n\t\t\t\t\tscaleDeformityByRadius = false\n");
             t.Append("\t\t\t\t\torder = 20\n\t\t\t\t\tenabled = true\n\t\t\t\t}\n");
             t.Append("\t\t\t\tVertexSimplexHeight\n\t\t\t\t{\n\t\t\t\t\tdeformity = " + N(rough) + "\n");
             t.Append("\t\t\t\t\tfrequency = " + frequency + "\n\t\t\t\t\toctaves = " + octaves + "\n\t\t\t\t\tpersistence = " + persistence + "\n\t\t\t\t\tseed = " + seed + "\n");
             t.Append("\t\t\t\t\torder = 30\n\t\t\t\t\tenabled = true\n\t\t\t\t}\n");
+            t.Append("\t\t\t\tVertexSimplexHeight\n\t\t\t\t{\n\t\t\t\t\tdeformity = " + bumps + "\n\t\t\t\t\tfrequency = " + bumpFrequency
+                     + "\n\t\t\t\t\toctaves = 3\n\t\t\t\t\tpersistence = 0.5\n\t\t\t\t\tseed = " + bumpSeed
+                     + "\n\t\t\t\t\torder = 31\n\t\t\t\t\tenabled = true\n\t\t\t\t}\n");
             t.Append("\t\t\t\tVertexColorMap\n\t\t\t\t{\n\t\t\t\t\tmap = PhoenixA/Textures/PluginData/" + p.Name + "_Color.dds\n");
             t.Append("\t\t\t\t\torder = 100\n\t\t\t\t\tenabled = true\n\t\t\t\t}\n");
             if (p.Air != null) t.Append(Haze);
@@ -377,10 +407,12 @@ namespace PhoenixTex
                  + N(Math.Min(1, palette[n * 3 + 2] / 255.0 * scale)) + ",1";
         }
 
+        const double GiantFlyingHigh = 150000;      // three quarters of a giant's air, the most its flying line may be
+
         static void WriteGiant(StringBuilder t, PlanetSpec p)
         {
             GiantLook g = p.Giant;
-            Head(t, p, "PhoenixA/Cache/PHA_" + p.Name + ".bin");       // a ball, whatever its size: never out of date
+            Head(t, p, BallFile);
             t.Append("\t\tTemplate\n\t\t{\n\t\t\tname = Jool\n\t\t\tremoveBiomes = true\n\t\t}\n");
             t.Append("\t\tProperties\n\t\t{\n");
             t.Append("\t\t\tdisplayName = " + p.Name + "^N\n");
@@ -394,7 +426,9 @@ namespace PhoenixTex
             t.Append("\t\t\t\tflyingLowDataValue = " + Value(p, 14) + "\n\t\t\t\tflyingHighDataValue = " + Value(p, 11)
                      + "\n\t\t\t\tinSpaceLowDataValue = " + Value(p, 9) + "\n");
             t.Append("\t\t\t\tinSpaceHighDataValue = " + Value(p, 8) + "\n\t\t\t\trecoveryValue = " + Value(p, 12) + "\n");
-            t.Append("\t\t\t\tflyingAltitudeThreshold = " + N(Math.Round(p.Radius * 0.02 / 1000) * 1000) + "\n");
+            // "flying high" lies between this and the top of the 200 km of air the Jool template gives: on Quillara and Olvarre
+            // two hundredths of the radius reached it, and nobody could ever fly high there
+            t.Append("\t\t\t\tflyingAltitudeThreshold = " + N(Math.Min(Math.Round(p.Radius * 0.02 / 1000) * 1000, GiantFlyingHigh)) + "\n");
             t.Append("\t\t\t\tspaceAltitudeThreshold = " + N(Math.Round(p.Radius * 0.65 / 1000) * 1000) + "\n");
             t.Append("\t\t\t}\n\t\t}\n");
             Orbit(t, p);

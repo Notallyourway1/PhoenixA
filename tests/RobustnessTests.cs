@@ -113,7 +113,7 @@ public static class RobustnessTests
             Check.True(!SkyMath.DecoratorShown(dust, true), dust + " is off when another renderer draws the disk");
         }
         foreach (string jets in new[] { "PhoenixA_Jets", "PhoenixA_Jets(Clone)" })
-            Check.True(SkyMath.DecoratorShown(jets, true) && SkyMath.DecoratorShown(jets, false), jets + " always show: the jets are the plugin's");
+            Check.True(!SkyMath.DecoratorShown(jets, true) && !SkyMath.DecoratorShown(jets, false), jets + " stays off: the plugin draws the jets' knots itself");
     }
 
     static Vec3d Sight { get { return new Vec3d(0.72776, -0.67816, 0.10228).Normalized; } }

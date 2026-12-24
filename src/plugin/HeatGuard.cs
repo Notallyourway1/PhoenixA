@@ -131,6 +131,17 @@ namespace PhoenixSky
                 heat.bodyEmissiveFlux = ground;
                 heat.atmosphereTemperatureOffset = air;
             }
+            else if (heat != null && heat.Vessel != null && heat.Vessel.mainBody != null)
+            {
+                // inside the cloud a broken world has round it, most of the light does not come through
+                double share = ShatteredWorld.Shade(heat.Vessel);
+                if (share < 1)
+                {
+                    heat.solarFlux *= share;
+                    heat.bodyAlbedoFlux *= share;
+                    heat.bodyEmissiveFlux *= share;
+                }
+            }
             jumped = null;
             if (laidOut != null) PutBack();
         }

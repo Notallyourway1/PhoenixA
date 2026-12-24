@@ -103,13 +103,70 @@ namespace PhoenixSky
             return false;
         }
 
-        // True distance inside the sphere of influence; virtualDistance from three SOI outwards.
+        // True distance inside the sphere of influence; virtualDistance from three SOI outwards. Never nearer than the truth:
+        // from farther out than virtualDistance (the map zoomed far out) it is where it is, and shrinks like all else there.
         public static double EffectiveDistance(double trueDistance, double soi, double virtualDistance)
         {
             if (trueDistance <= soi) return trueDistance;
-            if (trueDistance >= 3 * soi) return virtualDistance;
+            double far = Math.Max(virtualDistance, trueDistance);
+            if (trueDistance >= 3 * soi) return far;
             double t = Math.Log(trueDistance / soi) / Math.Log(3);
-            return Math.Exp((1 - t) * Math.Log(trueDistance) + t * Math.Log(virtualDistance));
+            return Math.Exp((1 - t) * Math.Log(trueDistance) + t * Math.Log(far));
+        }
+
+        // The least distance, in scaled units, the map camera may keep from what it looks at. Kopernicus gives each world its
+        // own (its maxZoom) while the map or the tracking station looks at it, and leaves that number behind when the map
+        // turns to a craft: after a look at Phoenix A the map could come no nearer a craft than 2e14 metres. So anywhere a
+        // world's limit is not in force, the game's own comes back: in place of the last limit a world was seen to set, and
+        // of any farther one. A nearer one that no world set is left as it is.
+        public static float MapFloor(float now, float own, bool lookingAtWorld, bool worldLimitOn, float lastWorldSet)
+        {
+            if (lookingAtWorld && worldLimitOn) return now;
+            if (now == lastWorldSet) return own;
+            return now > own ? own : now;
+        }
+
+        // When the map turns to a world, the game puts the camera no nearer than two of its radii, and the world's own limit
+        // is set only after that: the camera stayed nearer until the next turn of the wheel, which then jumped it out.
+        public static bool MapTooNear(float distance, float floor, bool lookingAtWorld, bool worldLimitOn)
+        {
+            return lookingAtWorld && worldLimitOn && distance < floor;
+        }
+
+        // The game's own least map distance as read before any world changed it; failing that, the number in its code.
+        public const float GameMapFloor = 3f;
+
+        public static float OwnMapFloor(float seen)
+        {
+            return seen > 0 && seen < 1e6f ? seen : GameMapFloor;
+        }
+
+        // Where the map opens beside a craft, in metres. The game opens it a few thousand kilometres from the craft (or where
+        // it was last left). Round a star millions of kilometres off nothing on screen changes from there to as near as it
+        // goes: the craft's mark keeps its size, the sky stays put and the star is off to one side, so the wheel seemed to do
+        // nothing. A craft that high over its world, seen from nearer than a hundredth of its height, gets the map opened
+        // three times its distance from the world's centre away instead: the world then lies within about 20 degrees of the
+        // middle of the screen whichever way the camera looks, and the orbit round it shows. Within 100,000 km of a world,
+        // which takes in every orbit round Kerbin and its moons, and where the player chose a distance on this same orbit,
+        // the game's own distance stays (MapMemory keeps track of which is which).
+        public const double FarFromWorld = 1e8;     // metres over the world: higher than anything round Kerbin goes
+        public const double NothingNear = 0.01;     // a camera nearer than this share of the height sees no change zooming
+        public const double OrbitView = 3;          // times the distance from the world's centre
+
+        public static double MapOpening(double distance, double height, double fromCentre, bool sameAsLeft)
+        {
+            if (sameAsLeft || !(height >= FarFromWorld) || double.IsInfinity(height) || !(fromCentre > 0) || double.IsInfinity(fromCentre)) return distance;
+            if (!(distance > 0) || distance >= height * NothingNear) return distance;
+            return fromCentre * OrbitView;
+        }
+
+        // The orbit a distance was chosen on: the same world, and a size (the semi-major axis, which a coasting craft keeps all
+        // the way round even a long ellipse) no more than twice or half as big. Any craft counts, so the other craft of a
+        // meeting or a kerbal on EVA keeps the zoom. A jump through a gate, a big burn or the cheat menu makes it another.
+        public static bool SameOrbitAsLeft(string leftWorld, double leftSize, string world, double size)
+        {
+            if (leftWorld == null || leftWorld != world) return false;
+            return leftSize > 0 && size > leftSize / 2 && size < leftSize * 2;
         }
 
         // Unit vector square to the Sun-to-black-hole line and as close to "up" as possible.
@@ -137,10 +194,16 @@ namespace PhoenixSky
         // Same direction from the camera, in scaled units, never farther than radius.
         public static Vec3d ToProxy(Vec3d relativeMetres, double radius)
         {
-            double len = relativeMetres.Length;
-            if (!(len > 0) || double.IsInfinity(len)) return new Vec3d();
-            double d = Math.Min(len / MetresPerScaledUnit, radius);
-            return relativeMetres * (d / len);
+            double scale = ProxyScale(relativeMetres.x, relativeMetres.y, relativeMetres.z, radius);
+            return scale > 0 ? relativeMetres * scale : new Vec3d();
+        }
+
+        // What a point is brought nearer by for that; 0 if it is no place at all: right at the camera, or not a number.
+        public static double ProxyScale(double x, double y, double z, double radius)
+        {
+            double len = Math.Sqrt(x * x + y * y + z * z);
+            if (!(len > 0) || !(len <= double.MaxValue)) return 0;
+            return len > radius * MetresPerScaledUnit ? radius / len : 1 / MetresPerScaledUnit;
         }
 
         public static double ProxyRadius(double farClip)
@@ -176,6 +239,46 @@ namespace PhoenixSky
             return (baseDistance * 0.15 + opening * spread) * (0.12 + 0.88 * t * t * (3 - 2 * t));
         }
 
+        // A number of the jet's own: its length over where it is launched, the same in any units, so the plugin's knots
+        // (counted in horizon radii) and its ribbons (in metres) find the same pinches.
+        static double JetSeed(double baseDistance, double length)
+        {
+            return Math.Log(Math.Max(length, baseDistance) / baseDistance) * 7.7;
+        }
+
+        // Nothing of the pinching and bending where the jet is launched: it comes in over the next fold and a half out.
+        static double Grown(double folds, out double growing)
+        {
+            double t = Math.Max(0, Math.Min(1, (folds - 1.0) / 1.5));
+            growing = t > 0 && t < 1 ? 6 * t * (1 - t) / 1.5 : 0;
+            return t * t * (3 - 2 * t);
+        }
+
+        // How far the width swells (above 1) or pinches (below), at most BreathShare either way: two slow waves along the
+        // jet whose steps a jet's 128 points can still follow.
+        public const double BreathShare = 0.17;
+
+        public static double Breath(double folds, double seed)
+        {
+            double growing, grown = Grown(folds, out growing);
+            double wave = 0.6 * Math.Sin(2 * Math.PI * 0.55 * folds + seed) + 0.4 * Math.Sin(2 * Math.PI * 0.95 * folds + 2.7 * seed + 1);
+            return 1 + BreathShare * grown * wave;
+        }
+
+        // How far the centre line strays to the side, as a share of the distance out (BendShare at most), and how fast
+        // that changes with the folds, for the jet's direction.
+        const double BendShare = 0.012;
+
+        static void Meander(double folds, double seed, out double bend, out double slope)
+        {
+            double growing, grown = Grown(folds, out growing);
+            double a = 2 * Math.PI * 0.41 * folds + 1.3 * seed + 2, b = 2 * Math.PI * 0.93 * folds + 3.1 * seed;
+            double wave = 0.65 * Math.Sin(a) + 0.35 * Math.Sin(b);
+            double change = 0.65 * 2 * Math.PI * 0.41 * Math.Cos(a) + 0.35 * 2 * Math.PI * 0.93 * Math.Cos(b);
+            bend = grown * wave;
+            slope = growing * wave + grown * change;
+        }
+
         // How much of a star's flare to keep at "distance": all of it up to "start", none from "end" on, falling smoothly
         // with the logarithm of the distance between.
         public static double FarFade(double distance, double start, double end)
@@ -208,6 +311,39 @@ namespace PhoenixSky
         }
 
         // A number from a settings file, or the default where it cannot be used. Lengths and distances cannot be zero.
+        // How much of a glowing world's light its far ball has, and the rest its ground: as the game fades the one into the other
+        // between these two heights (ScaledSpaceFader).
+        public static float GlowShare(double height, double fadeStart, double fadeEnd)
+        {
+            if (!(height > fadeStart)) return 0;
+            if (!(fadeEnd > fadeStart)) return 1;
+            return (float)Math.Max(0, Math.Min(1, (height - fadeStart) / (fadeEnd - fadeStart)));
+        }
+
+        // what is left of a length after as many whole steps as go into it: 0 or more, and less than one step
+        public static double Rest(double length, double step)
+        {
+            double rest = length - Math.Floor(length / step) * step;
+            return rest >= step || rest < 0 ? 0 : rest;
+        }
+
+        // The head of a DDS file of one of the kinds this pack writes for itself (DXT1, BC4U), and whether the whole picture is there.
+        public static bool ReadDds(byte[] file, out int width, out int height, out int copies, out string kind)
+        {
+            width = height = copies = 0;
+            kind = null;
+            if (file == null || file.Length < 136 || file[0] != 'D' || file[1] != 'D' || file[2] != 'S' || file[3] != ' ') return false;
+            height = BitConverter.ToInt32(file, 12);
+            width = BitConverter.ToInt32(file, 16);
+            copies = Math.Max(1, BitConverter.ToInt32(file, 28));
+            kind = "" + (char)file[84] + (char)file[85] + (char)file[86] + (char)file[87];
+            if ((kind != "DXT1" && kind != "BC4U") || width < 4 || height < 4 || width > 8192 || height > 8192 || copies > 14) return false;
+            long length = 128;
+            for (int i = 0; i < copies; i++)
+                length += 8L * ((Math.Max(1, width >> i) + 3) / 4) * ((Math.Max(1, height >> i) + 3) / 4);
+            return file.Length == length;
+        }
+
         public static double Setting(string text, double fallback, bool mustBePositive)
         {
             double v;
@@ -233,10 +369,15 @@ namespace PhoenixSky
             JetSample s = new JetSample();
             s.Distance = d;
             s.Fraction = f;
-            s.Offset = axis * d + side * (wobble * d * Math.Sin(Turns * f));
-            s.Tangent = (axis + side * (wobble * (Math.Sin(Turns * f) + f * Turns * Math.Cos(Turns * f)))).Normalized;
-            s.HalfWidth = JetHalfWidth(d, baseDistance, opening, collimation);
             s.Folds = Math.Log(Math.Max(d, baseDistance) / baseDistance);
+            // Gently bent and pinched along its length, as real jets are where the gas round them focuses them again. The
+            // pattern goes by how far out, in folds, so it is there at every scale, and by the jet's own length, so the two
+            // jets differ. Nothing of it depends on where it is seen from.
+            double seed = JetSeed(baseDistance, length), bend, slope;
+            Meander(s.Folds, seed, out bend, out slope);
+            s.Offset = axis * d + side * (wobble * d * Math.Sin(Turns * f) + BendShare * d * bend);
+            s.Tangent = (axis + side * (wobble * (Math.Sin(Turns * f) + f * Turns * Math.Cos(Turns * f)) + BendShare * (bend + slope))).Normalized;
+            s.HalfWidth = JetHalfWidth(d, baseDistance, opening, collimation) * Breath(s.Folds, seed);
             // the bright line stays thinner than the rest of it near the hole
             s.Spine = s.HalfWidth * 1.05 * (collimation > d ? Math.Pow(d / collimation, 0.1) : 1);
             return s;
@@ -245,13 +386,16 @@ namespace PhoenixSky
         // Unit vector that turns a ribbon to face the camera.
         public static Vec3d RibbonSide(Vec3d pointFromCamera, Vec3d tangent)
         {
-            Vec3d t = tangent.Normalized;
-            Vec3d s = Vec3d.Cross(t, pointFromCamera.Normalized);
-            if (s.Length < 1e-6)
+            // (written out in numbers: this runs for thousands of points a picture)
+            double tx = tangent.x, ty = tangent.y, tz = tangent.z, px = pointFromCamera.x, py = pointFromCamera.y, pz = pointFromCamera.z;
+            double x = ty * pz - tz * py, y = tz * px - tx * pz, z = tx * py - ty * px, across = x * x + y * y + z * z;
+            if (across > 1e-12 * (tx * tx + ty * ty + tz * tz) * (px * px + py * py + pz * pz))
             {
-                s = Vec3d.Cross(t, new Vec3d(1, 0, 0));
-                if (s.Length < 1e-6) s = Vec3d.Cross(t, new Vec3d(0, 0, 1));
+                double one = 1 / Math.Sqrt(across);
+                return new Vec3d(x * one, y * one, z * one);
             }
+            Vec3d t = tangent.Normalized, s = Vec3d.Cross(t, new Vec3d(1, 0, 0));      // it runs straight at the camera: any side will do
+            if (s.Length < 1e-6) s = Vec3d.Cross(t, new Vec3d(0, 0, 1));
             return s.Normalized;
         }
 
@@ -382,10 +526,14 @@ namespace PhoenixSky
             return false;
         }
 
-        // The dust sparks are part of the plugin's own disk: off when another renderer draws the disk. The jets stay.
+        // The dust sparks are part of the plugin's own disk: off when another renderer draws the disk. The jets prefab is
+        // always off: the plugin draws the knots along the jets itself (JetKnots), as Unity's particles piled up at the
+        // jets' far ends and could not be moved from here without being drawn at the wrong size.
         public static bool DecoratorShown(string name, bool otherDrawsHole)
         {
-            return !(otherDrawsHole && name != null && name.StartsWith("PhoenixA_Dust"));
+            if (name == null) return true;
+            if (name.StartsWith("PhoenixA_Jets")) return false;
+            return !(otherDrawsHole && name.StartsWith("PhoenixA_Dust"));
         }
 
         // How far a prefab reaches from its centre, in its own units: the jets run out to their full length, the dust ring

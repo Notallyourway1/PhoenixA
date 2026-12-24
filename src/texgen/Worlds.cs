@@ -21,8 +21,10 @@ namespace PhoenixTex
     public class World
     {
         public string Name;
-        public int Width, Height;
+        public int Width, Height;            // of the colour map
+        public int HeightWidth;              // of the height and normal maps, which are half as high as wide
         public double Radius, Deformity;     // metres, used for the normal map
+        public double Ground;                // metres from the middle to where the ground lies: the radius, for nearly all
         public Biome[] Biomes;
         public Sampler Sample;
     }
@@ -111,7 +113,7 @@ namespace PhoenixTex
         static World Make(string name, int width, int height, double radius, double deformity, Sampler s, Biome[] biomes)
         {
             World w = new World();
-            w.Name = name; w.Width = width; w.Height = height; w.Radius = radius; w.Deformity = deformity;
+            w.Name = name; w.Width = width; w.Height = height; w.HeightWidth = width; w.Radius = w.Ground = radius; w.Deformity = deformity;
             w.Sample = s; w.Biomes = biomes;
             return w;
         }

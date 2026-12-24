@@ -11,10 +11,14 @@ A supermassive black hole system you can see from Kerbin and fly to, built on th
 - **The black hole** with its disk and two jets, in the southern sky from Kerbin.
 - **33 stars** around it, each with its own boiling surface, corona, solar wind and lens flare. The close pairs trade
   gas, and the magnetar shows its field and beams.
-- **Eighteen planet systems**: 58 planets and moons round the stars, and thirteen worlds round the black hole itself,
+- **Eighteen planet systems**: 58 planets and moons round the stars, and fifteen worlds round the black hole itself,
   six of them just outside its disk.
-- **Scenery of its own on all 59 worlds with ground**: a ground mix, rocks or crystals, and on the living worlds alien
-  plants, none shared between worlds (needs Parallax Continued).
+- **A planet being torn apart**: Crevane circles inside the disk. The side that faces the black hole is gone and its
+  molten heart lies open; huge pieces of crust hang beside it, rubble and glowing gas stream away, and you can land on
+  the planet and on the biggest piece.
+- **Scenery of its own on all 61 worlds with ground**: a ground mix, rocks or crystals, and on the living worlds alien
+  plants, none shared between worlds. And on each, kilometres apart, one kind of giant 40 to 120 m tall: crystals of
+  glass, arches, geodes, balanced rocks, spires split from top to bottom, a toadstool to land on (needs Parallax Continued).
 - **Wormhole gates** from Kerbin to the inner system, and seven gate roads on to every world.
 - **Radio signals cross the wormholes**, so probes work out there.
 - **Wormhole Atlas**, a toolbar window: pick a world, see which gates to fly into, and target the first.
@@ -38,6 +42,10 @@ checked against the files of both games. The star shaders for Mac and Linux have
 systems. V0.4 could freeze the game for hours when a craft came to Phoenix A with the map open: the game's own transfer
 planner tidied a huge angle one turn at a time. The pack now cuts such angles down first.
 
+What is new in V0.5 has been tried in a copy of the game, partly in pictures from the tracking station and from orbit.
+The newest parts (Crevane, the weather, the glowing lava and the star shapes) have not yet been flown by hand. Please
+report what looks wrong.
+
 ## Install
 **Required.** Install these first, following each one's own instructions:
 - [Kopernicus](https://github.com/Kopernicus/Kopernicus/releases/latest), which itself needs
@@ -50,7 +58,7 @@ planner tidied a huge angle one turn at a time. The pack now cuts such angles do
 
 Then:
 1. Download the zip from [Releases](https://github.com/Notallyourway1/PhoenixA/releases), or choose **Code**, then
-   **Download ZIP** on this page (about 170 MB).
+   **Download ZIP** on this page (about 380 MB).
 2. Copy the folder `GameData/PhoenixA` into your game's `GameData` folder.
 3. Start the game. The gate to the system orbits Kerbin at 65,000 km.
 
@@ -58,13 +66,14 @@ Then:
 
 | Mod | What it adds |
 |---|---|
-| [ScaledDecorator](https://spacedock.info/mod/3917/ScaledDecorator) | particle jets and dust around the black hole |
+| [ScaledDecorator](https://spacedock.info/mod/3917/ScaledDecorator) | particle dust around the black hole |
 | [StellarEffects](https://github.com/KerbalMissile/StellarEffects/releases) | a ray-traced disk, nebulae, a magnetar's beams, comet tails and aurorae (Windows only) |
 | [Scatterer](https://spacedock.info/mod/141/Scatterer), with a config pack such as StockScattererConfigs | skies and a sea |
 | [Parallax Continued](https://github.com/Gameslinx/Parallax-Continued/releases), with [KSPBurst](https://github.com/KSPModdingLibs/KSPBurst/releases) and the texture packs its instructions list | close-up terrain, rocks, crystals and plants on every world with ground |
 | [blackrack's volumetric clouds](https://www.patreon.com/blackrack) (paid) | 3D clouds; on the gas giants, drifting storms and lightning. The free [EVE Redux](https://github.com/LGhassen/EnvironmentalVisualEnhancements/releases) gives only flat clouds on the worlds with ground |
 | [Firefly](https://github.com/M1rageDev/Firefly/releases) | reentry plasma in the colours of each world's air |
 | [Realistic Volumetric Aurorae](https://github.com/HereComesTheBoom69/KSP-Realistic-Volumetric-Aurorae/releases) | auroras on the giants and living worlds |
+| [Galactic Disk](https://github.com/Chitak985/GalacticDisk) | the black hole, its jets and the stars stay in view beside a wormhole |
 
 **On a lower-end computer.** The biggest cost of the pack is video memory: Singularity draws each of its 35 wormholes
 and the small black hole through a 2048 pixel map. On graphics cards with less than 11 GB the pack now makes

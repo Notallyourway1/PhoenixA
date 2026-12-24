@@ -10,21 +10,62 @@ namespace PhoenixSky
         {
             unchecked
             {
-                uint h = (uint)x * 374761393u + (uint)y * 668265263u + 1013904223u;
-                h = (h ^ (h >> 13)) * 1274126177u;
-                h ^= h >> 16;
-                return (h & 0xFFFFFF) / (double)0x1000000;
+                return Mixed((uint)x * 374761393u + (uint)y * 668265263u + 1013904223u);
             }
         }
 
         // smooth value noise, 0..1
         public static double Value(double x, double y)
         {
-            int ix = (int)Math.Floor(x), iy = (int)Math.Floor(y);
+            // (this runs some ten thousand times a picture: Math.Floor takes longer than all the rest of a line here, and the four corners share most of Hash)
+            int ix = (int)x, iy = (int)y;
+            if (ix > x) ix--;
+            if (iy > y) iy--;
             double fx = x - ix, fy = y - iy;
             double u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-            double a = Hash(ix, iy), b = Hash(ix + 1, iy), c = Hash(ix, iy + 1), d = Hash(ix + 1, iy + 1);
-            return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+            unchecked
+            {
+                uint h = (uint)ix * 374761393u + (uint)iy * 668265263u + 1013904223u;
+                double a = Mixed(h), b = Mixed(h + 374761393u), c = Mixed(h + 668265263u), d = Mixed(h + 374761393u + 668265263u);
+                return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+            }
+        }
+
+        static double Mixed(uint h)
+        {
+            unchecked
+            {
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return (int)((h ^ (h >> 16)) & 0xFFFFFF) * (1.0 / 0x1000000);
+            }
+        }
+
+        // the same in space: what lies on a star is told by where on the ball it is, and so has no seam anywhere
+        public static double Value(double x, double y, double z)
+        {
+            int layer = (int)Math.Floor(z);
+            double f = z - layer, w = f * f * (3 - 2 * f), near = Value(x + 37.0 * layer, y + 113.0 * layer);
+            return near + (Value(x + 37.0 * (layer + 1), y + 113.0 * (layer + 1)) - near) * w;
+        }
+
+        // Fractal noise over a ball, 0..1. on: the place, as a direction; cells: about how many there are in one turn round it
+        // at the coarsest; salt: another pattern; change: how far it has moved on. It melts into the next pattern where it is, at an
+        // even pace and as strong all the while: added to one of the three directions, time made all of it creep that way over the star.
+        public static double Ball(Vec3d on, double cells, double salt, double change, int octaves)
+        {
+            double sum = 0, amp = 1, norm = 0, fine = cells / (2 * Math.PI);
+            for (int i = 0; i < octaves; i++)
+            {
+                double which = Math.Floor(change), melted = (change - which) * Math.PI / 2;
+                double x = on.x * fine + salt, y = on.y * fine + 17.3 * which, z = on.z * fine + salt * 1.7;
+                double n = 0.5 + (Value(x, y, z) - 0.5) * Math.Cos(melted) + (Value(x, y + 17.3, z) - 0.5) * Math.Sin(melted);
+                sum += amp * Math.Max(0, Math.Min(1, n));
+                norm += amp;
+                amp *= 0.55;
+                fine *= 2;
+                change = change * 2 + 17.3;
+            }
+            return sum / norm;
         }
 
         // value noise that repeats every "period" cells in y, for textures that tile along a jet
@@ -77,6 +118,33 @@ namespace PhoenixSky
                 cells *= 2;
             }
             return sum / norm;
+        }
+
+        // The same as Loop(x, v, cells, 2) for many places round (v from 0 to 1) with one and the same x, in far less time: Rows once, which fills 3 * cells
+        // numbers from "at" on, then Round for each v.
+        internal static void Rows(double x, int cells, double[] rows, int at)
+        {
+            for (int octave = 0; octave < 2; octave++)
+            {
+                int ix = (int)Math.Floor(x);
+                double fx = x - ix, u = fx * fx * (3 - 2 * fx);
+                for (int y = 0; y < cells; y++) { double a = Hash(ix, y); rows[at++] = a + (Hash(ix + 1, y) - a) * u; }
+                x = x * 2 + 17.3;
+                cells *= 2;
+            }
+        }
+
+        internal static double Round(double[] rows, int at, double v, int cells)
+        {
+            double fine = Between(rows, at + cells, v * cells * 2, cells * 2);
+            return (Between(rows, at, v * cells, cells) + 0.55 * fine) / 1.55;
+        }
+
+        static double Between(double[] rows, int at, double y, int cells)
+        {
+            int iy = (int)y;
+            double fy = y - iy, one = rows[at + iy % cells];
+            return one + (rows[at + (iy + 1) % cells] - one) * (fy * fy * (3 - 2 * fy));
         }
 
         public static double Fbm(double x, double y, int octaves)
@@ -182,19 +250,20 @@ namespace PhoenixSky
             return (float)Clamp01(across * Math.Min(1.15, detail));
         }
 
-        // A radio lobe: a bubble of hot gas with a bright, torn shell and filaments curling through it.
+        // One puff of a radio lobe: a lumpy, filled cloud of hot gas, brightest within, its edge torn and uneven, with a
+        // few strands through it. A lobe is a few dozen of these lying over one another (SkyShapes.Lobe): a shell round
+        // each, as the lobe's one picture once had, would make that a heap of rings.
         public static float JetLobe(float u, float v)
         {
             double x = u * 2 - 1, y = v * 2 - 1, r = Math.Sqrt(x * x + y * y);
             if (r >= 1) return 0;
-            double wx = x + 0.55 * (SkyNoise.Fbm(x * 2.2 + 19, y * 2.2 + 3, 3) - 0.5);
-            double wy = y + 0.55 * (SkyNoise.Fbm(x * 2.2 + 7, y * 2.2 + 41, 3) - 0.5);
-            double wr = Math.Sqrt(wx * wx + wy * wy);
-            double filaments = Ridge(SkyNoise.Fbm(wx * 4 + 53, wy * 4 + 29, 4), 2);
-            double body = Math.Pow(1 - r, 1.3) * (0.25 + 1.1 * SkyNoise.Fbm(wx * 3 + 83, wy * 3 + 61, 4));
-            double shell = Math.Exp(-(wr - 0.62) * (wr - 0.62) * 22);
-            double a = body + shell * (0.14 + 0.55 * filaments) * Math.Pow(1 - r, 0.35);
-            return (float)Clamp01(a * (1 - Smooth(0.82, 0.99, r)));
+            double wx = x + 0.45 * (SkyNoise.Fbm(x * 2.0 + 19, y * 2.0 + 3, 3) - 0.5);
+            double wy = y + 0.45 * (SkyNoise.Fbm(x * 2.0 + 7, y * 2.0 + 41, 3) - 0.5);
+            double wr = Math.Sqrt(wx * wx + wy * wy) / 0.9;
+            double lumps = SkyNoise.Fbm(wx * 3.2 + 83, wy * 3.2 + 61, 4);
+            double strands = Ridge(SkyNoise.Fbm(wx * 5 + 53, wy * 5 + 29, 3), 2);
+            double body = Math.Pow(Math.Max(0, 1 - wr), 1.15) * (0.2 + 1.25 * lumps + 0.25 * strands);
+            return (float)Clamp01(body * (1 - Smooth(0.8, 0.99, r)));
         }
 
         // A corona's streamers: u runs round the star, v outwards, and both repeat. Long along v, narrow across.
@@ -216,15 +285,40 @@ namespace PhoenixSky
             return (float)Clamp01(0.85 * Smooth(0.34, 0.76, cloud) + 0.4 * thread);
         }
 
-        // A tongue of gas seen side on: ragged and broken along u (which repeats), fading out across v.
-        public static float Trail(float u, float v)
+        // A thin shell of glowing gas, by how squarely the eye looks at it: u is 0 where it is seen straight from behind, 1/2 where
+        // it stands quite edge on, and 1 straight from in front; v counts for nothing. The gas is thickest half way through the
+        // shell. Near its edge a line of sight runs along inside it, and gathers many times the light it does going straight through.
+        // Towards the middle it is thinned further than such a shell would be: it lies over its star's own glow, and that and the
+        // little light a real one keeps there made a glass ball of it.
+        const double ShellThick = 0.05;         // of its radius
+        public static float Shell(float u, float v)
+        {
+            double facing = Math.Abs(u * 2.0 - 1), deep = facing * facing / (2 * ShellThick);      // how deep the line dips, in thicknesses
+            double light = (Gathered(deep, deep) - Gathered(deep, Math.Max(0, deep - 1))) / 0.3465;
+            double aslant = 1 - facing;
+            return (float)Clamp01(light * (0.06 + 0.94 * aslant * aslant * aslant));
+        }
+        // the integral of x (1 - x) / sqrt(deep - x), by y = deep - x
+        static double Gathered(double deep, double y)
+        {
+            double root = Math.Sqrt(y);
+            return root * (2 * deep * (1 - deep) + y * ((4 * deep - 2) / 3 - 0.4 * y));
+        }
+
+        // A band of gas made of fine threads that run along u (which repeats), parting and joining again, broken by thinner
+        // places, and fading out at both sides of v.
+        public static float Fibre(float u, float v)
         {
             double across = v * 2 - 1;
-            double warp = SkyNoise.Torus(u, v * 0.5, 5, 2, 2) - 0.5;
-            double cloud = SkyNoise.Torus(u + 0.12 * warp, v * 0.5 + 0.25, 6, 4, 4);
-            double thread = Ridge(SkyNoise.Torus(u, v * 0.5 + 0.12 * warp, 5, 14, 3), 3);
+            double warp = SkyNoise.Torus(u, v * 0.5, 3, 4, 3) - 0.5, sway = SkyNoise.Torus(u + 0.4, v * 0.5 + 0.2, 2, 3, 2) - 0.5;
+            double fine = Ridge(SkyNoise.Torus(u + 0.06 * warp, v * 0.5 + 0.09 * sway + 0.04 * warp, 4, 52, 2), 2.0);
+            double broad = Ridge(SkyNoise.Torus(u + 0.37, v * 0.5 + 0.21 + 0.10 * sway, 3, 19, 2), 1.5);
+            // the thinner places lie aslant, so that no break goes straight across
+            double slant = u + 0.35 * v + 0.30 * warp;
+            double thin = Smooth(0.22, 0.74, SkyNoise.Torus(slant - Math.Floor(slant), v * 0.5 + 0.12 * sway + 0.4, 6, 9, 4));
+            double body = SkyNoise.Torus(u + 0.2 + 0.1 * sway, v * 0.5 + 0.1 * warp + 0.33, 4, 10, 4);
             double side = Math.Max(0, 1 - across * across);
-            return (float)Clamp01((0.95 * Smooth(0.38, 0.80, cloud) + 0.3 * thread) * side * side);
+            return (float)Clamp01((0.55 * fine + 0.40 * broad + 0.38 * body) * (0.18 + 0.95 * thin) * Math.Pow(side, 1.3) * 1.1);
         }
 
         // A ragged cloud: no two of its edges alike, and nothing at the corners.
@@ -234,8 +328,8 @@ namespace PhoenixSky
             if (r >= 1) return 0;
             double a = SkyNoise.Fbm(u * 4 + 3.1, v * 4 + 7.7, 3) - 0.5, b = SkyNoise.Fbm(u * 4 + 11.3, v * 4 + 2.9, 3) - 0.5;
             double cloud = SkyNoise.Fbm(u * 6 + 3 * a, v * 6 + 3 * b, 4);
-            double shape = 1 - Smooth(0.2, 0.95, r + 1.1 * a);
-            return (float)Clamp01(shape * Smooth(0.22, 0.72, cloud) * (1 - Smooth(0.75, 1.0, r)));
+            double shape = 1 - Smooth(0.0, 0.95, r + 0.9 * a);
+            return (float)Clamp01(shape * shape * (0.25 + 0.75 * Smooth(0.25, 0.85, cloud)) * (1 - Smooth(0.7, 1.0, r)));
         }
 
         // The fine uneven rays a dazzling point throws in the eye and in a lens.

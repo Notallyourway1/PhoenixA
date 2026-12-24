@@ -47,8 +47,9 @@ public static class StellarEffectsTests
         List<string> found = new List<string>();
         foreach (Effect e in Effects()) found.Add(e.Type + " " + e.Body);
         found.Sort(StringComparer.Ordinal);
-        string expected = "AURORA PHA_Aldwen,AURORA PHA_Quillara,BLACKHOLE PHA_X1,BLACKHOLE PhoenixA,EVAPORATION PHA_Ixmeru,"
-                        + "EVAPORATION PHA_Skeldrin,EVAPORATION PHA_Thessryn,NEBULA PHA_G1,NEBULA PHA_V1,NEBULA PHA_W1,NEUTRONSTAR PHA_P1";
+        string expected = "AURORA PHA_Aldwen,AURORA PHA_Quillara,BLACKHOLE PHA_X1,BLACKHOLE PhoenixA,EVAPORATION PHA_Ixmeru,EVAPORATION PHA_Ixmeru,"
+                        + "EVAPORATION PHA_Skeldrin,EVAPORATION PHA_Skeldrin,EVAPORATION PHA_Thessryn,EVAPORATION PHA_Thessryn,"      // a tail is two
+                        + "NEBULA PHA_G1,NEBULA PHA_V1,NEBULA PHA_W1,NEUTRONSTAR PHA_P1";
         Check.True(string.Join(",", found.ToArray()) == expected, "effects are " + string.Join(",", found.ToArray()));
     }
 
@@ -213,6 +214,21 @@ public static class StellarEffectsTests
         double rate = One("NEUTRONSTAR", "PHA_P1").Node.Number("spinRate");        // turns per second
         Check.Near(rate, 1 / 3.76, 0.001);
         Check.Near(SkyMath.Pulse(0), SkyMath.Pulse(1 / rate), 0.01);
+    }
+
+    // The mod lays a nebula over the finished star and stops at the game's ball: gas behind the star dims the glow round it
+    // but not its face, and on V1, brightest of all, that was a hard ring where the ball ends.
+    public static void TheGasRoundTheBrightestStarHardlyDimsItsGlow()
+    {
+        int gases = 0;
+        foreach (CfgNode gas in One("NEBULA", "PHA_V1").Node.Nodes)
+        {
+            if (!gas.Name.StartsWith("gas_")) continue;
+            gases++;
+            double takes = double.Parse(gas.Value("absorption"), CultureInfo.InvariantCulture);
+            Check.True(takes > 0 && takes <= 0.2, gas.Name + " takes " + takes);
+        }
+        Check.True(gases == 2, gases + " gases");
     }
 
     public static void EachNebulaHasItsShape()

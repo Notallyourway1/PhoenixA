@@ -15,7 +15,33 @@ namespace PhoenixTex
         public double Stretch;         // above 1 draws the clouds out east to west
         public bool OverGround;        // a world with a surface: also gets a picture for the view from orbit
         public byte R, G, B;           // its tint
-        public int Width = 2048;       // of its maps; the outer worlds use half
+        public int Width = 2048;       // of its maps; the outer giants use half
+        public string Style;            // "Water", "Dust", "Overcast" (by its air) or "Giant"
+        public bool Storms;             // lightning, and the great storms that go with it
+
+        Cyclone[] cyclones;
+        World terrain;
+        bool looked;
+        public Cyclone[] Cyclones { get { if (cyclones == null) cyclones = CloudWeather.Storms(this); return cyclones; } }
+
+        float[] lift;
+        public float[] Lift()
+        {
+            if (lift != null) return lift;
+            lock (this) { if (lift == null) lift = CloudWeather.LiftMap(this); }
+            return lift;
+        }
+
+        // the ground under the sky, or null for a giant
+        public World Terrain()
+        {
+            lock (this)
+            {
+                if (!looked) foreach (World w in Worlds.Solid()) if (w.Name == Name) terrain = w;
+                looked = true;
+            }
+            return terrain;
+        }
     }
 
     public static class Clouds
@@ -42,7 +68,9 @@ namespace PhoenixTex
                 else if (p.Air == "Thin") c = Spec(p.Name, p.Index, 0.24, 0.05, 0.45, 3.2, 0, 0.40, 3.0, true, p.CloudTint[0], p.CloudTint[1], p.CloudTint[2]);
                 else if (p.Air == "Thick") c = Spec(p.Name, p.Index, 0.80, 0.55, 0.98, 2.2, 5, 0.35, 2.5, true, p.CloudTint[0], p.CloudTint[1], p.CloudTint[2]);
                 else c = Spec(p.Name, p.Index, p.Storms ? 0.48 : 0.40, 0.20, 0.72, 2.4, 3, 0.55, 1.3, true, p.CloudTint[0], p.CloudTint[1], p.CloudTint[2]);
-                c.Width = 1024;
+                c.Style = p.Kind == "Giant" ? "Giant" : p.Air == "Thin" ? "Dust" : p.Air == "Thick" ? "Overcast" : "Water";
+                c.Storms = p.Storms;
+                if (c.Style == "Giant") c.Width = 1024;
                 list.Add(c);
             }
             return list.ToArray();
@@ -53,8 +81,8 @@ namespace PhoenixTex
             return new CloudSpec[]
         {
             // water clouds over an ocean moon, and a thin haze of ice over a cold desert
-            Spec("Nidelle", 3101, 0.42, 0.25, 0.65, 2.4, 3, 0.55, 1.3, true, 250, 248, 244),
-            Spec("Cinerath", 3201, 0.24, 0.06, 0.45, 3.2, 0, 0.40, 3.0, true, 232, 216, 200),
+            Styled("Water", Spec("Nidelle", 3101, 0.42, 0.25, 0.65, 2.4, 3, 0.55, 1.3, true, 250, 248, 244)),
+            Styled("Dust", Spec("Cinerath", 3201, 0.24, 0.06, 0.45, 3.2, 0, 0.40, 3.0, true, 232, 216, 200)),
             // the giants: deep decks in belts
             Spec("Ignavar", 3301, 0.72, 0.55, 0.95, 2.8, 9, 0.30, 3.5, false, 255, 255, 255),
             Spec("Quillara", 3401, 0.70, 0.55, 0.95, 3.0, 11, 0.40, 3.0, false, 255, 255, 255),
@@ -69,24 +97,31 @@ namespace PhoenixTex
             CloudSpec c = new CloudSpec();
             c.Name = name; c.Seed = seed; c.Cover = cover; c.Least = least; c.Most = most; c.Frequency = frequency;
             c.Bands = bands; c.Swirl = swirl; c.Stretch = stretch; c.OverGround = overGround; c.R = r; c.G = g; c.B = b;
+            c.Style = "Giant";
             return c;
         }
+
+        static CloudSpec Styled(string style, CloudSpec c) { c.Style = style; return c; }
 
         // 0..1 at a point of the sphere. Noise is sampled on the sphere itself, so the map has no seam.
         public static double Coverage(CloudSpec c, double x, double y, double z)
         {
+            if (c.Style != "Giant") return CloudWeather.Coverage(c, x, y, z);
             double wx = Noise.Fbm(x * 1.7 + 5.1, y * 1.7, z * 1.7, 4, c.Seed + 11) * c.Swirl;
             double wy = Noise.Fbm(x * 1.7, y * 1.7 + 8.7, z * 1.7, 4, c.Seed + 23) * c.Swirl * 0.5;
             double wz = Noise.Fbm(x * 1.7, y * 1.7, z * 1.7 + 2.9, 4, c.Seed + 37) * c.Swirl;
             double n = Noise.Fbm((x + wx) * c.Frequency, (y + wy) * c.Frequency * c.Stretch, (z + wz) * c.Frequency, 6, c.Seed);
             double latitude = Math.Asin(Math.Max(-1.0, Math.Min(1.0, y)));
             double band = c.Bands > 0 ? 0.16 * Math.Cos((latitude + wy * 0.4) * c.Bands * 2) : 0;
-            return Stormy(c, x, y, z, Smooth(0.35, 0.80, 0.55 + n * 1.1 + band + (c.Cover - 0.5) * 0.9));
+            // thin streaks sheared out along the belts
+            double shear = Noise.Fbm((x + wx) * 14, (y + wy) * 70, (z + wz) * 14, 4, c.Seed + 41);
+            return Stormy(c, x, y, z, Smooth(0.35, 0.80, 0.55 + n * 1.1 + band + shear * 0.45 + (c.Cover - 0.5) * 0.9));
         }
 
         // 0..1: which of the layer's cloud types stands here
         public static double Kind(CloudSpec c, double x, double y, double z)
         {
+            if (c.Style != "Giant") return CloudWeather.Kind(c, x, y, z);
             double f = c.Frequency * 0.7;
             double n = Noise.Fbm(x * f + 9.3, y * f * c.Stretch, z * f, 4, c.Seed + 77);
             return Stormy(c, x, y, z, Math.Max(0, Math.Min(1, 0.5 + n * 1.6)));

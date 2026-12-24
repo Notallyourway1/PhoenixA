@@ -12,7 +12,7 @@ public static class UniqueWorldTests
         HashSet<Mark> used = new HashSet<Mark>();
         foreach (PlanetSpec p in Systems.Planets)
         {
-            if (p.Kind == "Giant" || p.Kind == "Temperate") continue;
+            if (p.Kind == "Giant" || p.Kind == "Temperate" || Worlds.IsBroken(p.Kind)) continue;      // a broken world is landmark enough
             Mark[] marks = Worlds.SignatureOf(p.Name).Marks;
             Check.True(marks.Length == 2 && marks[0] != marks[1], p.Name + " has two landmarks");
             string pair = (int)marks[0] < (int)marks[1] ? marks[0] + "+" + marks[1] : marks[1] + "+" + marks[0];
@@ -28,7 +28,7 @@ public static class UniqueWorldTests
     {
         foreach (PlanetSpec p in Systems.Planets)
         {
-            if (p.Kind == "Giant" || p.Kind == "Temperate") continue;
+            if (p.Kind == "Giant" || p.Kind == "Temperate" || Worlds.IsBroken(p.Kind)) continue;      // a broken world is landmark enough
             World marked = Worlds.Archetype(p), bare = Worlds.Archetype(p, false);
             int changed = 0, all = 0;
             double x, y, z;

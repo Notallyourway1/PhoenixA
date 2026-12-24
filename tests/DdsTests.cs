@@ -14,9 +14,10 @@ public static class DdsTests
     // what each kind of map is packed as
     static string Wanted(string name)
     {
-        if (name.EndsWith("_Coverage") || name.EndsWith("_Type")) return "BC4U";
-        if (name.EndsWith("_Normal") || name.EndsWith("_Orbit") || name == "LightningBolts") return "DXT5";
-        return name.EndsWith("_Color") ? "DXT1" : null;
+        if (name.EndsWith("_Coverage") || name.EndsWith("_Type") || name.EndsWith("_High")) return "BC4U";
+        if (name.EndsWith("_Relief")) return "BC5U";
+        if (name.EndsWith("_Normal") || name.EndsWith("_Orbit") || name == "LightningBolts" || name == "Wisps") return "DXT5";
+        return name.EndsWith("_Color") || name.EndsWith("_Glow") ? "DXT1" : null;
     }
 
     public static void EveryCompressedMapIsWholeAndInTheRightFormat()
@@ -34,7 +35,7 @@ public static class DdsTests
             Check.True(width % 4 == 0 && height % 4 == 0, name + " fits whole blocks");
             long length = 128;
             for (int l = 0, w = width, h = height; l < levels; l++, w = Math.Max(1, w / 2), h = Math.Max(1, h / 2))
-                length += (long)((w + 3) / 4) * ((h + 3) / 4) * (code == "DXT5" ? 16 : 8);
+                length += (long)((w + 3) / 4) * ((h + 3) / 4) * (code == "DXT5" || code == "BC5U" ? 16 : 8);
             Check.True((1 << (levels - 1)) == Math.Max(width, height), name + " has mips down to one pixel");
             Check.True(f.Length == length, name + " length " + f.Length + ", header says " + length);
             Check.True(!File.Exists(Path.ChangeExtension(path, ".png")), name + " has no left-over PNG beside it");
@@ -61,7 +62,8 @@ public static class DdsTests
                 }
             }
             double mean = upright / (across * 16 * 3);
-            Check.True(mean < 9, world.Name + " colour map is " + mean.ToString("F1") + " levels from its world");
+            // the picture also carries the ground's shading and what runs in its valleys (Relief), so it is not the paint alone
+            Check.True(mean < 20, world.Name + " colour map is " + mean.ToString("F1") + " levels from its world");
             Check.True(upright < flipped, world.Name + " colour map is upside down");
             seen++;
         }

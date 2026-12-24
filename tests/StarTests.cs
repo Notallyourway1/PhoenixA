@@ -241,6 +241,45 @@ public static class StarTests
         Check.True(problems.Count == 0, string.Join("; ", problems.ToArray()));
     }
 
+    // A world that is far from its star is dim, not black: at 5.6 "au", where the farthest one goes round, some 40 in 100 are left. And what
+    // falls on the worlds is paler than the star, but still of its colour: a red dwarf is not to light up a white day.
+    public static void FarWorldsAreLitAndKeepTheirColours()
+    {
+        int seen = 0;
+        foreach (KeyValuePair<string, CfgNode> b in ConfigTests.Bodies())
+        {
+            CfgNode scaled = b.Value.Node("ScaledVersion");
+            if (scaled.Value("type") != "Star" || b.Key == "PhoenixA") continue;
+            CfgNode light = scaled.Node("Light");
+            if (light.Value("givesOffLight") == "false") continue;
+            seen++;
+            double au = light.Number("sunAU");
+            foreach (string which in new[] { "IntensityCurve", "ScaledIntensityCurve", "IVAIntensityCurve" })
+            {
+                double unit = which[0] == 'S' ? 6000 : 1, top = which[0] == 'I' && which[1] == 'V' ? 0.9 : 1, last = 2;
+                List<double[]> keys = new List<double[]>();
+                foreach (KeyValuePair<string, string> v in light.Node(which).Values)
+                    keys.Add(Array.ConvertAll(v.Value.Split(' '), n => double.Parse(n, CultureInfo.InvariantCulture)));
+                foreach (double[] k in keys) { Check.True(k[1] < last, b.Key + ": the light only ever falls"); last = k[1]; }
+                Check.Near(keys[1][0] * unit / au, 1, 0.001);
+                Check.True(keys[2][1] >= 0.65 * top && keys[2][0] * unit >= 2.99 * au, b.Key + " still lights its worlds at three au");
+                Check.True(keys[3][1] >= 0.45 * top && keys[3][0] * unit >= 4.99 * au, b.Key + " still lights its worlds at five au");
+            }
+            double[] own = Rgb(b.Value.Node("Orbit").Value("color"));
+            foreach (string which in new[] { "sunlightColor", "scaledSunlightColor", "IVASunColor" })
+            {
+                double[] falls = Rgb(light.Value(which));
+                for (int i = 0; i < 3; i++) Check.Near(falls[i], (1 + own[i]) / 2, 0.002);
+            }
+        }
+        Check.True(seen == 32, "thirty-two shining stars, got " + seen);
+    }
+
+    static double[] Rgb(string colour)
+    {
+        return Array.ConvertAll(colour.Split(','), n => double.Parse(n, CultureInfo.InvariantCulture));
+    }
+
     public static double LightReach(CfgNode star)
     {
         CfgNode light = star.Node("ScaledVersion").Node("Light");

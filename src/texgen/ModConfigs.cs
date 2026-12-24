@@ -49,34 +49,98 @@ namespace PhoenixTex
 
         public static bool HasAir(PlanetSpec p) { return p.Kind == "Giant" || p.Air != null; }
 
-        // ---- volumetric clouds (blackrack's EVE, V5) and eclipse shadows ----
-        public static string Clouds()
+        // ---- volumetric clouds (blackrack's EVE, V5), the high wisps and eclipse shadows ----
+        // The first worlds' sky is in Clouds.cfg and the outer systems' in Clouds_Outer.cfg: both are written here.
+        class Heavens
         {
-            StringBuilder t = new StringBuilder(Generated);
-            t.Append("// Volumetric clouds and eclipse shadows for the outer systems. Nothing here loads without EVE.\n");
-            t.Append("EVE_LIGHTNING_CONFIG:NEEDS[EnvironmentalVisualEnhancements," + Needs + "]\n{\n\tOBJECT\n\t{\n"
-                   + "\t\tname = phoenixa-storm-lightning\n\t\tspawnChancePerSecond = 1.2\n\t\tminSpawnRange = 40000\n\t\tspawnAltitude = 2800\n"
-                   + "\t\tlifeTime = 0.4\n\t\tlightColor = 200,212,255,255\n\t\tlightIntensity = 1.6\n\t\tlightRange = 9000\n"
-                   + "\t\tboltColor = 320,330,420,255\n\t\tboltWidth = 2800\n\t\tboltHeight = 2800\n\t\tlightningSheetCount = 4,3\n"
-                   + "\t\tboltTexture\n\t\t{\n\t\t\tvalue = " + Textures + "Clouds/LightningBolts\n\t\t}\n\t}\n}\n\n");
-            t.Append("EVE_CLOUDS:NEEDS[EnvironmentalVisualEnhancements," + Needs + "]\n{\n");
-            foreach (PlanetSpec p in OuterWorlds())
+            public string Name, Air;            // Air: "Thin", "Thick", "Breathable", or null for a giant
+            public double Radius;
+            public bool Storms;
+            public byte[] Tint;
+        }
+
+        static Heavens Of(PlanetSpec p)
+        {
+            return new Heavens { Name = p.Name, Air = p.Kind == "Giant" ? null : p.Air, Radius = p.Radius, Storms = p.Storms, Tint = p.CloudTint };
+        }
+
+        // the worlds written by hand have no spec: their sky is described here
+        static List<Heavens> FirstSkies()
+        {
+            List<Heavens> list = new List<Heavens>
             {
-                if (!HasAir(p)) continue;
-                if (p.Kind == "Giant") GiantDeck(t, p); else Sky(t, p);
+                new Heavens { Name = "Nidelle", Air = "Breathable", Radius = 500000, Tint = new byte[] { 250, 248, 244 } },
+                new Heavens { Name = "Cinerath", Air = "Thin", Radius = 450000, Tint = new byte[] { 232, 216, 200 } },
+                new Heavens { Name = "Ignavar", Radius = 6200000 }
+            };
+            foreach (PlanetSpec p in Systems.Planets) if (!Systems.IsOuter(p) && p.Kind == "Giant") list.Add(Of(p));
+            return list;
+        }
+
+        static void Bolt(StringBuilder t, string name, string numbers)
+        {
+            t.Append("EVE_LIGHTNING_CONFIG:NEEDS[EnvironmentalVisualEnhancements," + Needs + "]\n{\n\tOBJECT\n\t{\n\t\tname = " + name + "\n"
+                     + numbers + "\t\tlightningSheetCount = 4,3\n\t\tboltTexture\n\t\t{\n\t\t\tvalue = " + Textures + "Clouds/LightningBolts\n\t\t}\n\t}\n}\n\n");
+        }
+
+        static void Skies(StringBuilder t, List<Heavens> worlds)
+        {
+            t.Append("EVE_CLOUDS:NEEDS[EnvironmentalVisualEnhancements," + Needs + "]\n{\n");
+            foreach (Heavens w in worlds)
+            {
+                if (w.Air == null) GiantDeck(t, w); else Sky(t, w);
+                High(t, w);
             }
             t.Append("}\n\n// the giants have no ground: EVE needs each listed to draw their decks\n");
             t.Append("PQS_MANAGER:NEEDS[EnvironmentalVisualEnhancements," + Needs + "]\n{\n");
-            foreach (PlanetSpec p in OuterWorlds())
-                if (p.Kind == "Giant") t.Append("\tOBJECT\n\t{\n\t\tbody = PHA_" + p.Name + "\n\t\tdeactivateDistance = 175000\n\t}\n");
-            t.Append("}\n\nEVE_SHADOWS:NEEDS[EnvironmentalVisualEnhancements," + Needs + "]\n{\n");
+            foreach (Heavens w in worlds)
+                if (w.Air == null) t.Append("\tOBJECT\n\t{\n\t\tbody = PHA_" + w.Name + "\n\t\tdeactivateDistance = 175000\n\t}\n");
+            t.Append("}\n\n");
+        }
+
+        static void Shadow(StringBuilder t, string body, IEnumerable<string> casters)
+        {
+            t.Append("\tOBJECT\n\t{\n\t\tbody = " + body + "\n");
+            foreach (string c in casters) t.Append("\t\tcaster = " + c + "\n");
+            t.Append("\t}\n");
+        }
+
+        public static string FirstClouds()
+        {
+            StringBuilder t = new StringBuilder(Generated);
+            t.Append("// Volumetric clouds (blackrack's EVE), high wisps and eclipse shadows for the first worlds. Nothing here loads without\n"
+                     + "// EVE; the free EVE draws only the flat layers. Every map is the pack's own (texgen).\n");
+            t.Append("// Lightning for the giants' towering cloud, mostly in their great storms. It is silent: the pack has no thunder of its own.\n");
+            Bolt(t, "phoenixa-giant-lightning",
+                 "\t\tspawnChancePerSecond = 3\n\t\tminSpawnRange = 150000\n\t\tspawnAltitude = 12000\n\t\tlifeTime = 0.5\n\t\tlightColor = 185,200,255,255\n"
+                 + "\t\tlightIntensity = 2\n\t\tlightRange = 60000\n\t\tboltColor = 330,340,420,255\n\t\tboltWidth = 20000\n\t\tboltHeight = 20000\n");
+            Skies(t, FirstSkies());
+            t.Append("EVE_SHADOWS:NEEDS[EnvironmentalVisualEnhancements," + Needs + "]\n{\n");
+            Shadow(t, "PHA_Ignavar", new[] { "PHA_Nidelle", "PHA_Gelumbra", "PHA_Scorvik" });
+            Shadow(t, "PHA_Nidelle", new[] { "PHA_Ignavar", "PHA_Gelumbra", "PHA_Scorvik" });
+            Shadow(t, "PHA_Gelumbra", new[] { "PHA_Ignavar" });
+            Shadow(t, "PHA_Scorvik", new[] { "PHA_Ignavar" });
+            Shadow(t, "PHA_Quillara", new[] { "PHA_Dreval" });
+            Shadow(t, "PHA_Dreval", new[] { "PHA_Quillara" });
+            t.Append("}\n");
+            return t.ToString();
+        }
+
+        public static string Clouds()
+        {
+            StringBuilder t = new StringBuilder(Generated);
+            t.Append("// Volumetric clouds, high wisps and eclipse shadows for the outer systems. Nothing here loads without EVE.\n");
+            Bolt(t, "phoenixa-storm-lightning",
+                 "\t\tspawnChancePerSecond = 1.2\n\t\tminSpawnRange = 40000\n\t\tspawnAltitude = 2800\n\t\tlifeTime = 0.4\n\t\tlightColor = 200,212,255,255\n"
+                 + "\t\tlightIntensity = 1.6\n\t\tlightRange = 9000\n\t\tboltColor = 320,330,420,255\n\t\tboltWidth = 2800\n\t\tboltHeight = 2800\n");
+            List<Heavens> worlds = new List<Heavens>();
+            foreach (PlanetSpec p in OuterWorlds()) if (HasAir(p)) worlds.Add(Of(p));
+            Skies(t, worlds);
+            t.Append("EVE_SHADOWS:NEEDS[EnvironmentalVisualEnhancements," + Needs + "]\n{\n");
             foreach (PlanetSpec p in OuterWorlds())
             {
                 List<string> casters = Neighbours(p);
-                if (casters.Count == 0) continue;
-                t.Append("\tOBJECT\n\t{\n\t\tbody = PHA_" + p.Name + "\n");
-                foreach (string c in casters) t.Append("\t\tcaster = " + c + "\n");
-                t.Append("\t}\n");
+                if (casters.Count > 0) Shadow(t, "PHA_" + p.Name, casters);
             }
             t.Append("}\n");
             return t.ToString();
@@ -127,19 +191,41 @@ namespace PhoenixTex
                        + "\t\t\t\ttype = AlphaMap\n\t\t\t\talphaMask = ALPHAMAP_R\n\t\t\t}\n");
         }
 
-        // a rocky world's sky: water clouds, thin dust and ice, or an overcast deck, by its air
-        static void Sky(StringBuilder t, PlanetSpec p)
+        static void Curl(StringBuilder t, double tiling, double strength)
+        {
+            t.Append("\t\t\tcurlNoise\n\t\t\t{\n\t\t\t\toctaves = 1\n\t\t\t\tperiods = 10\n\t\t\t\ttiling = " + N(tiling) + "\n\t\t\t\tstrength = " + N(strength)
+                     + "\n\t\t\t\tsmooth = True\n\t\t\t}\n");
+        }
+
+        static void Flow(StringBuilder t, string name, double displacement, double speed)
+        {
+            t.Append("\t\t\tflowMap\n\t\t\t{\n\t\t\t\tdisplacement = " + N(displacement) + "\n\t\t\t\tspeed = " + N(speed) + "\n\t\t\t\ttexture\n\t\t\t\t{\n"
+                     + "\t\t\t\t\tvalue = " + Textures + "Clouds/" + name + "_Flow\n\t\t\t\t}\n\t\t\t}\n");
+        }
+
+        // how fast a world's clouds drift, in metres a second; what falls from them has to keep up (Weather.cs)
+        static double SkySpeed(string world)
+        {
+            foreach (CloudSpec c in PhoenixTex.Clouds.All)
+                if (c.Name == world) return c.Style == "Water" ? 18 : c.Style == "Overcast" ? 42 : 30;
+            throw new ArgumentException("no clouds over " + world);
+        }
+
+        // a rocky world's sky: water clouds with their towering storms, thin dust and ice, or an overcast deck, by its air
+        static void Sky(StringBuilder t, Heavens p)
         {
             double r = p.Radius;
             bool living = p.Air == "Breathable", thick = p.Air == "Thick";
             double altitude = living ? 2600 : thick ? 9000 : 9500;
-            byte[] c = p.CloudTint;
-            // the tint of the volume: the shipped worlds use a middle grey, brightened for white water cloud
+            byte[] c = p.Tint;
+            // the tint of the volume: a middle grey, brightened for white water cloud
             double k = living ? 0.5 : thick ? 0.55 : 0.52;
             t.Append("\tOBJECT\n\t{\n\t\tname = PHA_" + p.Name + "-clouds\n\t\tbody = PHA_" + p.Name + "\n\t\taltitude = " + N(altitude) + "\n"
-                   + "\t\tdetailSpeed = 0,4,0\n\t\tspeed = 0," + (living ? 18 : thick ? 42 : 30) + ",0\n\t\tspeedMode = LinearSurface\n"
-                   + "\t\tsettings\n\t\t{\n\t\t\t_Color = 255,255,255,255\n\t\t\t_Lambertian = 0.75\n"
-                   + "\t\t\t_MainTex\n\t\t\t{\n\t\t\t\tvalue = " + Textures + "Clouds/" + p.Name + "_Orbit\n\t\t\t\tisClamped = True\n\t\t\t}\n\t\t}\n"
+                   + "\t\tdetailSpeed = 0,4,0\n\t\tspeed = 0," + N(SkySpeed(p.Name)) + ",0\n\t\tspeedMode = LinearSurface\n"
+                   + "\t\tsettings\n\t\t{\n\t\t\t_Color = " + CloudsFromSpace.Brightness + "," + CloudsFromSpace.Brightness + "," + CloudsFromSpace.Brightness
+                   + ",255\n\t\t\t_Lambertian = 0.75\n\t\t\t_BumpScale = 1\n"
+                   + "\t\t\t_MainTex\n\t\t\t{\n\t\t\t\tvalue = " + Textures + "Clouds/" + p.Name + "_Orbit\n\t\t\t\tisClamped = True\n\t\t\t}\n"
+                   + "\t\t\t_BumpMap\n\t\t\t{\n\t\t\t\tvalue = " + Textures + "Clouds/" + p.Name + "_Relief\n\t\t\t\tisClamped = True\n\t\t\t}\n\t\t}\n"
                    + "\t\tlayer2D\n\t\t{\n\t\t\tshadowMaterial\n\t\t\t{\n\t\t\t\t_ShadowFactor = " + (thick ? "0.55" : living ? "0.7" : "0.9") + "\n\t\t\t}\n"
                    + "\t\t\tmacroCloudMaterial\n\t\t\t{\n\t\t\t}\n\t\t}\n"
                    + "\t\tlayerRaymarchedVolumeV5\n\t\t{\n\t\t\tcolor = " + (int)(c[0] * k) + "," + (int)(c[1] * k) + "," + (int)(c[2] * k) + ",255\n"
@@ -149,7 +235,9 @@ namespace PhoenixTex
                    + "\t\t\t\tbaseStepSize = " + (living ? 80 : thick ? 200 : 120) + "\n\t\t\t\tadaptiveStepSizeFactor = 0.006\n\t\t\t\tmaxStepSize = 1500\n\t\t\t}\n"
                    + "\t\t\tnoise\n\t\t\t{\n\t\t\t\terosionDepth = " + (living ? "0.6" : thick ? "0.5" : "0.72") + "\n"
                    + "\t\t\t\tworley\n\t\t\t\t{\n\t\t\t\t\tspherical = 1\n\t\t\t\t\tpersistence = 0.55\n\t\t\t\t}\n\t\t\t}\n");
+            Curl(t, living ? 60000 : thick ? 120000 : 90000, living ? 700 : thick ? 1500 : 1200);
             Maps(t, p.Name);
+            if (!thick) Flow(t, p.Name, living ? 2800 : 5000, 0.02);       // round its storms and along its winds
             if (p.Storms) t.Append("\t\t\tlightning\n\t\t\t{\n\t\t\t\tlightningConfig = phoenixa-storm-lightning\n\t\t\t}\n");
             t.Append("\t\t\tlightVolumeSettings\n\t\t\t{\n\t\t\t}\n\t\t\tphaseFunctions\n\t\t\t{\n\t\t\t}\n");
             Deck[] decks;
@@ -157,7 +245,8 @@ namespace PhoenixTex
                 decks = new[]
                 {
                     new Deck { Name = "Veil", Low = 1600, High = 2900, Density = 0.0025, Tiling = 2600 },
-                    new Deck { Name = "Heaps", Low = 1600, High = p.Storms ? 6400 : 5200, Density = 0.012, Tiling = 2400, Lightning = p.Storms ? 0.5 : 0 }
+                    new Deck { Name = "Heaps", Low = 1600, High = p.Storms ? 6400 : 5200, Density = 0.012, Tiling = 2400, Lightning = p.Storms ? 0.5 : 0 },
+                    new Deck { Name = "Towers", Low = 1600, High = p.Storms ? 9000 : 7200, Density = 0.009, Tiling = 3200, Lightning = p.Storms ? 1 : 0 }     // any denser and the sky under one is black
                 };
             else if (thick)
                 decks = new[]
@@ -169,14 +258,37 @@ namespace PhoenixTex
                 decks = new[]
                 {
                     new Deck { Name = "Haze", Low = 8500, High = 10500, Density = 0.001, Tiling = 5200 },
-                    new Deck { Name = "Streaks", Low = 9000, High = 12000, Density = 0.0022, Tiling = 4600 }
+                    new Deck { Name = "Streaks", Low = 9000, High = 12000, Density = 0.0022, Tiling = 4600 },
+                    new Deck { Name = "Walls", Low = 8500, High = 15000, Density = 0.004, Tiling = 6000 }
                 };
             Types(t, decks);
             t.Append("\t\t}\n\t}\n");
         }
 
+        // the wisps far above the weather: a flat sheet on its own course, which the free EVE draws as well
+        static void High(StringBuilder t, Heavens p)
+        {
+            bool giant = p.Air == null, living = p.Air == "Breathable", thick = p.Air == "Thick";
+            double altitude = giant ? 60000 : living ? 13000 : thick ? 18000 : 17000;
+            // The map holds only how much of the wisps there is, in red: "type" and "alphaMask" together tell EVE so (without
+            // the first it takes the picture as it stands, red and solid). Their one colour is the layer's.
+            CloudSpec spec = null;
+            foreach (CloudSpec c in PhoenixTex.Clouds.All) if (c.Name == p.Name) spec = c;      // Clouds() here is this class's
+            if (spec == null) throw new InvalidOperationException(p.Name + " has high wisps but no clouds described");
+            byte r, g, b;
+            CloudWeather.HighTint(spec, out r, out g, out b);
+            t.Append("\tOBJECT\n\t{\n\t\tname = PHA_" + p.Name + "-high\n\t\tbody = PHA_" + p.Name + "\n\t\taltitude = " + N(altitude) + "\n"
+                   + "\t\tdetailSpeed = 0,3,0\n\t\tspeed = 0," + (giant ? 90 : living ? 34 : thick ? 68 : 48) + ",0\n\t\tspeedMode = LinearSurface\n"
+                   + "\t\tsettings\n\t\t{\n\t\t\t_Color = " + r + "," + g + "," + b + "," + (giant ? 90 : 235) + "\n\t\t\t_Lambertian = 0.75\n"
+                   + "\t\t\t_DetailScale = 30\n\t\t\t_DetailDist = 2E-06\n"
+                   + "\t\t\t_MainTex\n\t\t\t{\n\t\t\t\tvalue = " + Textures + "Clouds/" + p.Name + "_High\n\t\t\t\tisClamped = True\n"
+                   + "\t\t\t\ttype = AlphaMap\n\t\t\t\talphaMask = ALPHAMAP_R\n\t\t\t}\n"
+                   + "\t\t\t_DetailTex\n\t\t\t{\n\t\t\t\tvalue = " + Textures + "Clouds/Wisps\n\t\t\t}\n\t\t}\n"
+                   + "\t\tlayer2D\n\t\t{\n\t\t\tmacroCloudMaterial\n\t\t\t{\n\t\t\t}\n\t\t}\n\t}\n");
+        }
+
         // a giant's deep deck in belts, coloured by its own map, drifting with its winds, flashing in its storms
-        static void GiantDeck(StringBuilder t, PlanetSpec p)
+        static void GiantDeck(StringBuilder t, Heavens p)
         {
             double r = p.Radius;
             string colour = Textures + p.Name + "_Color";
@@ -184,9 +296,11 @@ namespace PhoenixTex
                    + "\t\tsettings\n\t\t{\n\t\t\t_Color = 215,215,215,235\n\t\t\t_MainTex\n\t\t\t{\n\t\t\t\tvalue = " + colour + "\n\t\t\t}\n\t\t}\n"
                    + "\t\tlayerRaymarchedVolumeV5\n\t\t{\n\t\t\tcolor = 60,60,60,255\n\t\t\tupwardsCloudSpeed = 5\n"
                    + "\t\t\tscaledFadeStartAltitude = " + N(Math.Round(r * 0.4)) + "\n\t\t\tscaledFadeEndAltitude = " + N(Math.Round(r * 0.71)) + "\n"
-                   + "\t\t\traymarchingSettings\n\t\t\t{\n\t\t\t\tlightMarchSteps = 8\n\t\t\t\tlightMarchDistance = 20000\n\t\t\t\tbaseStepSize = 750\n"
-                   + "\t\t\t\tmaxStepSize = 3000\n\t\t\t\tadaptiveStepSizeFactor = 0.0028\n\t\t\t\tcontinuousAccumulationDistance = 1000000\n\t\t\t}\n"
+                   // short steps: in longer ones the few samples a pixel gets landed differently every frame, and speckled
+                   + "\t\t\traymarchingSettings\n\t\t\t{\n\t\t\t\tlightMarchSteps = 8\n\t\t\t\tlightMarchDistance = 20000\n\t\t\t\tbaseStepSize = 400\n"
+                   + "\t\t\t\tmaxStepSize = 1500\n\t\t\t\tadaptiveStepSizeFactor = 0.0018\n\t\t\t\tcontinuousAccumulationDistance = 1000000\n\t\t\t}\n"
                    + "\t\t\tnoise\n\t\t\t{\n\t\t\t\terosionDepth = 0.65\n\t\t\t\tworley\n\t\t\t\t{\n\t\t\t\t}\n\t\t\t}\n");
+            Curl(t, 400000, 6000);
             Maps(t, p.Name);
             t.Append("\t\t\tcloudColorMap\n\t\t\t{\n\t\t\t\tvalue = " + colour + "\n\t\t\t}\n"
                    + "\t\t\tflowMap\n\t\t\t{\n\t\t\t\tdisplacement = 30000\n\t\t\t\tspeed = 0.025\n\t\t\t\ttexture\n\t\t\t\t{\n"
@@ -270,11 +384,17 @@ namespace PhoenixTex
                    + "\t\tcloudScatteringMultiplier = 0.2\n\t\tcloudSkyIrradianceMultiplier = 0\n\t\tvolumetricsColorMultiplier = 1\n"
                    + "\t\tEVEIntegration_preserveCloudColors = " + (giant ? "True" : "False") + "\n\t\tadjustScaledTexture = False\n"
                    + "\t\tconfigPoints\n\t\t{\n");
-            double[][] points = giant ? new[] { new[] { -15000.0, 0.001, 1 }, new[] { 24000.0, 0.2, 1 } } : new[] { new[] { 0.0, 0.15, 0 } };
+            // altitude, light of the sky, light of the haze before the ground (or the ball), depth. From orbit the haze lies over
+            // the whole ball of a giant and hid its bands, so it thins out on the way up; the glowing edge is the sky and stays.
+            // Thick air scatters a sixth of what stock Eve's does: at the exposure of thin air its noon sky was nearly black. Over the
+            // air it goes back to that exposure, or the world has a hard bright ring seen from orbit.
+            double[][] points = giant ? new[] { new[] { -15000.0, 0.001, 0.001, 1 }, new[] { 24000.0, 0.2, 0.2, 1 }, new[] { 800000.0, 0.2, p.Giant.Veil, 1 } }
+                              : p.Air == "Thick" ? new[] { new[] { 0.0, 0.6, 0.15, 0 }, new[] { 150000.0, 0.15, 0.15, 0 } }
+                              : new[] { new[] { 0.0, 0.15, 0.15, 0 } };
             foreach (double[] q in points)
                 t.Append("\t\t\tItem\n\t\t\t{\n\t\t\t\taltitude = " + N(q[0]) + "\n\t\t\t\tskyExposure = " + N(q[1]) + "\n\t\t\t\tskyAlpha = 1\n"
-                       + "\t\t\t\tskyExtinctionTint = 1\n\t\t\t\tscatteringExposure = " + N(q[1]) + "\n\t\t\t\textinctionThickness = 1\n"
-                       + "\t\t\t\tpostProcessAlpha = 1\n\t\t\t\tpostProcessDepth = " + N(q[2]) + "\n\t\t\t\textinctionTint = 1\n\t\t\t}\n");
+                       + "\t\t\t\tskyExtinctionTint = 1\n\t\t\t\tscatteringExposure = " + N(q[2]) + "\n\t\t\t\textinctionThickness = 1\n"
+                       + "\t\t\t\tpostProcessAlpha = 1\n\t\t\t\tpostProcessDepth = " + N(q[3]) + "\n\t\t\t\textinctionTint = 1\n\t\t\t}\n");
             t.Append("\t\t}\n\t}\n}\n");
         }
 
@@ -340,14 +460,40 @@ namespace PhoenixTex
         class Light
         {
             public string Body, Low, Mid, High;
-            public double Base, Depth, Brightness, Latitude, Quiet;
+            public double Base, Depth, Brightness, Latitude, Quiet, Storm;
+            public bool Giant;
         }
+
+        // How the light is drawn. The mod's own numbers are made for one green oval over a small world: on a giant they gave
+        // scraps of flat pink on a jagged ring, on a living world a few specks of green, and everything stood still for
+        // minutes. These are picked from pictures of some eighty settings in the test game, seen from the map, from orbit and
+        // from the ground, calm and in storms (docs\design.md).
+        // A giant, seen from far off: a smooth oval (noiseScale) of two soft ribbons, three in a storm, that never break up
+        // (rayThreshold), side by side but each with its own bends (bandIndependence), all three colours at a strength that does
+        // not burn them out.
+        static readonly string[] GiantLook =
+        {
+            "gainLow = 1.6", "gainMid = 1", "gainHigh = 2.2", "latWidth = 0.01", "widthVariance = 2", "edgeSharpness = 0.35", "bottomSoftness = 0.12",
+            "rayThreshold = 0.12", "rayGain = 1.8", "rayTaper = 0.4", "rayZone = 0", "noiseScale = 1", "foldStrength = 0.1", "foldScale = 2.5",
+            "arc2Appears = 0", "arc3Appears = 0.6", "bandSpacing = 0.8", "bandIndependence = 0.2", "ovalQuietSpread = 0.5",
+            "baseAnimSpeed = 1.5", "stormAnimSpeed = 2.5"
+        };
+        // A living world, seen from orbit or from the ground: curtains of fine rays (stepFilter), green at the foot and violet at
+        // the top, with the middle colour between them where the mod leaves a dark gap (gainMid). Their folds have to be told
+        // (foldStrength, foldScale): the mod's own, 0.3 and 4, tie each ribbon in knots, which from far off is a heap of blocks,
+        // burnt white where they cover each other. Under a restless star there are always two ribbons. Elsewhere the second comes
+        // with a storm (arc2Appears): seen from orbit it is a sixth of the picture's time.
+        static readonly string[] LivingLook =
+        {
+            "gainLow = 2.6", "gainMid = 0.6", "gainHigh = 3", "latWidth = 0.007", "rayThreshold = 0.2", "rayGain = 3", "stepFilter = 0.7",
+            "noiseScale = 1", "foldStrength = 0.1", "foldScale = 2.5", "bandIndependence = 0.4", "baseAnimSpeed = 0.7", "stormAnimSpeed = 1.6"
+        };
 
         static IEnumerable<Light> Lights()
         {
             const string Green = "0.32,1,0.62,1", Teal = "0.25,0.85,1,1", Violet = "0.62,0.30,1,1", Rose = "1,0.34,0.62,1", Blue = "0.28,0.46,1,1";
-            yield return new Light { Body = "PHA_Nidelle", Low = Green, Mid = Teal, High = Violet, Base = 38000, Depth = 40000, Brightness = 12, Latitude = 0.70, Quiet = 0.1 };
-            yield return new Light { Body = "PHA_Ignavar", Low = Rose, Mid = Violet, High = Blue, Base = 90000, Depth = 140000, Brightness = 14, Latitude = 0.80, Quiet = 0.5 };
+            yield return new Light { Body = "PHA_Nidelle", Low = Green, Mid = Teal, High = Violet, Base = 38000, Depth = 40000, Brightness = 6, Latitude = 0.70, Quiet = 0.2, Storm = 0.7 };
+            yield return new Light { Body = "PHA_Ignavar", Low = Rose, Mid = Violet, High = Blue, Base = 90000, Depth = 220000, Brightness = 3.5, Latitude = 0.80, Quiet = 0.55, Storm = 1, Giant = true };
             foreach (PlanetSpec p in Systems.Planets)
             {
                 bool giant = p.Kind == "Giant";
@@ -358,8 +504,9 @@ namespace PhoenixTex
                 yield return new Light
                 {
                     Body = "PHA_" + p.Name, Low = giant ? Rose : Green, Mid = giant ? Violet : dwarf ? Rose : Teal, High = giant ? Blue : Violet,
-                    Base = giant ? 90000 : 38000, Depth = giant ? 140000 : 42000, Brightness = dwarf ? 17 : giant ? 13 : 11,
-                    Latitude = giant ? 0.79 : dwarf ? 0.62 : 0.72, Quiet = dwarf ? 0.45 : giant ? 0.35 : 0.08
+                    Base = giant ? 90000 : 38000, Depth = giant ? 0.035 * p.Radius : 42000, Brightness = giant ? 3.5 : dwarf ? 7 : 6,
+                    Latitude = giant ? 0.79 : dwarf ? 0.62 : 0.72, Quiet = giant ? 0.55 : dwarf ? 0.45 : 0.2, Storm = giant ? 1 : dwarf ? 0.75 : 0.7,
+                    Giant = giant
                 };
             }
         }
@@ -381,7 +528,8 @@ namespace PhoenixTex
                 t.Append("RVA_AURORA:NEEDS[RealisticVolumetricAurorae," + Needs + "]\n{\n\tbody = " + a.Body + "\n\tenabled = true\n"
                        + "\taltBaseFraction = " + N(Math.Round(a.Base / r, 4)) + "\n\taltTopFraction = " + N(Math.Round(a.Depth / r, 4)) + "\n"
                        + "\tbrightness = " + N(a.Brightness) + "\n\tcolorLow = " + a.Low + "\n\tcolorMid = " + a.Mid + "\n\tcolorHigh = " + a.High + "\n"
-                       + "\tlatCenter = " + N(a.Latitude) + "\n\tlatWidth = 0.006\n\tbaseActivity = " + N(a.Quiet) + "\n\tstormActivity = 1\n}\n");
+                       + "\tlatCenter = " + N(a.Latitude) + "\n\tbaseActivity = " + N(a.Quiet) + "\n\tstormActivity = " + N(a.Storm) + "\n\t"
+                       + string.Join("\n\t", a.Giant ? GiantLook : LivingLook) + (a.Giant ? "" : "\n\tarc2Appears = " + (a.Quiet > 0.4 ? "0" : "0.35")) + "\n}\n");
             }
             return t.ToString();
         }
@@ -411,10 +559,13 @@ namespace PhoenixTex
                        Stars = new[] { "PHA_R1", "PHA_R2", "PHA_R3" }, Orbit = new[] { 0.85, 1.0, 1.0 }, Home = 4.0e8 },
             new Loop { Name = "Violet", Colour = "0.75,0.50,1.00,1", About = "the S-star S5, the white dwarf W1 and the magnetar P1",
                        Stars = new[] { "PHA_S5", "PHA_W1", "PHA_P1" }, Orbit = new[] { 0.6, 1.47, 0.42 }, Home = 4.4e8 },
-            new Loop { Name = "Silver", Colour = "0.86,0.90,1.00,1", About = "the worlds closest to the black hole: Vardusk, Thessryn, Ossuvar and Aubrin",
-                       Stars = new[] { "PHA_Vardusk", "PHA_Thessryn", "PHA_Ossuvar", "PHA_Aubrin" }, Metres = new[] { 4.0e6, 3.0e6, 3.0e7, 6.0e6 },
+            new Loop { Name = "Silver", Colour = "0.86,0.90,1.00,1", About = "the worlds closest to the black hole, Vardusk, Thessryn, Ossuvar and Aubrin, and to broken Crevane inside its disk",
+                       Stars = new[] { "PHA_Vardusk", "PHA_Thessryn", "PHA_Ossuvar", "PHA_Aubrin", "PHA_Crevane" }, Metres = new[] { 4.0e6, 3.0e6, 3.0e7, 6.0e6, 3.2e6 },
                        Home = 4.8e8 }
         };
+
+        // Gates added to a road later on. They have numbers of their own, so that those of the others stay what saves know.
+        static readonly Dictionary<string, int> Later = new Dictionary<string, int> { { "PHA_GateCrevane", 7460 } };
 
         // what a road's stop is called: a star by its number, a world by its name
         static string Called(string shortName)
@@ -441,7 +592,8 @@ namespace PhoenixTex
                 for (int i = 0; i < chain.Count; i++)
                 {
                     string next = chain[(i + 1) % chain.Count];
-                    Gate g = new Gate { Body = chain[i], Partner = next, Colour = loop.Colour, Index = index++ };
+                    Gate g = new Gate { Body = chain[i], Partner = next, Colour = loop.Colour };
+                    if (!Later.TryGetValue(g.Body, out g.Index)) g.Index = index++;
                     string to = next == home ? "Ignavar" : next.Substring("PHA_Gate".Length);
                     string leads = next == home ? "back to Ignavar" : "on to " + Called(to);
                     if (i == 0)
@@ -470,10 +622,10 @@ namespace PhoenixTex
             StringBuilder t = new StringBuilder(Generated);
             t.Append("// Wormhole gates to the outer systems (the jump is KopernicusExpansion's: pass closest approach inside 32 km).\n");
             t.Append("//   Seven one-way loops out of Ignavar and back. Azure, Gold, Amber, Crimson, Jade and Violet visit three stars\n");
-            t.Append("//   each; Silver visits the four worlds by the black hole.\n");
+            t.Append("//   each; Silver visits the four worlds by the black hole and the broken one inside its disk.\n");
             t.Append("@Kopernicus:FOR[PhoenixA]:NEEDS[" + Needs + "]\n{\n");
             foreach (Gate g in Gates())
-                t.Append("\tBody\n\t{\n\t\tname = " + g.Body + "\n\t\tidentifier = PhoenixA/" + g.Body + "\n\t\tcacheFile = PhoenixA/Cache/" + g.Body + ".bin\n"
+                t.Append("\tBody\n\t{\n\t\tname = " + g.Body + "\n\t\tidentifier = PhoenixA/" + g.Body + "\n\t\tcacheFile = " + Systems.GateFile + "\n"
                        + "\t\trequestedFlightGlobalsIndex = " + g.Index + "\n"
                        + "\t\tTemplate\n\t\t{\n\t\t\tname = Gilly\n\t\t\tremoveAllPQSMods = true\n\t\t\tremoveBiomes = true\n\t\t}\n"
                        + "\t\tProperties\n\t\t{\n\t\t\tdisplayName = " + g.Shown + "^N\n\t\t\tdescription = " + g.Text + "\n"
@@ -497,7 +649,7 @@ namespace PhoenixTex
             t.Append("}\n\n// each gate shows the place it leads to\nSingularity:NEEDS[Singularity,KopernicusExpansion]\n{\n");
             foreach (Gate g in Gates())
                 t.Append("\tSingularity_object\n\t{\n\t\tname = " + g.Body + "\n\t\tgravity = 0.5\n\t\thideCelestialBody = True\n"
-                       + "\t\tuseAccretionDisk = False\n\t\twormholeTarget = " + g.Partner + "\n\t\tscaleEnclosingMesh = 0.3\n\t}\n");
+                       + "\t\tuseAccretionDisk = False\n\t\twormholeTarget = " + g.Partner + "\n\t\tscaleEnclosingMesh = 0.8\n\t}\n");
             t.Append("}\n\n// the colour the sky plugin dresses each mouth in\n");
             foreach (Gate g in Gates())
                 t.Append("PHOENIX_GATE\n{\n\tbody = " + g.Body + "\n\tpartner = " + g.Partner + "\n\tcolour = "
@@ -510,7 +662,7 @@ namespace PhoenixTex
         {
             StringBuilder t = new StringBuilder(Generated);
             t.Append("// Ore on the worlds by the black hole (stock mining), richest on the stripped core.\n");
-            string[][] ore = { new[] { "Vardusk", "14", "26" }, new[] { "Kovarre", "9", "18" }, new[] { "Penumel", "5", "11" },
+            string[][] ore = { new[] { "Vardusk", "14", "26" }, new[] { "Crevane", "12", "24" }, new[] { "Rhasken", "8", "20" }, new[] { "Kovarre", "9", "18" }, new[] { "Penumel", "5", "11" },
                                new[] { "Thessryn", "4", "9" }, new[] { "Aubrin", "2", "7" } };
             foreach (string[] o in ore)
                 t.Append("PLANETARY_RESOURCE:NEEDS[" + Needs + "]\n{\n\tResourceName = Ore\n\tResourceType = 0\n\tPlanetName = PHA_" + o[0] + "\n"
@@ -524,7 +676,7 @@ namespace PhoenixTex
         {
             return new Dictionary<string, string>
             {
-                { "Clouds_Outer.cfg", Clouds() }, { "Scatterer_Outer.cfg", Scatterer() }, { "Firefly.cfg", Firefly() },
+                { "Clouds.cfg", FirstClouds() }, { "Clouds_Outer.cfg", Clouds() }, { "Weather.cfg", Weather.Config(Needs, SkySpeed) }, { "Scatterer_Outer.cfg", Scatterer() }, { "Firefly.cfg", Firefly() },
                 { "Aurora.cfg", Aurora() }, { "Gates_Outer.cfg", GateConfig() }, { "Resources.cfg", Resources() }
             };
         }

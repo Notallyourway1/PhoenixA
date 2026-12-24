@@ -22,7 +22,7 @@ public static class TerrainTests
         foreach (KeyValuePair<string, CfgNode> b in ConfigTests.Bodies())
         {
             CfgNode pqs = b.Value.Node("PQS"), mods = pqs == null ? null : pqs.Node("Mods");
-            if (mods != null && mods.Node("VertexHeightMap") != null) found[b.Key] = mods.Node("VertexHeightMap");
+            if (mods != null && mods.Node("VertexHeightMap16") != null) found[b.Key] = mods.Node("VertexHeightMap16");
         }
         return found;
     }
@@ -42,7 +42,7 @@ public static class TerrainTests
     public static void EveryWorldWithGroundGetsTerrain()
     {
         Dictionary<string, CfgNode> ground = GroundWorlds(), terrain = Terrains(Cfg());
-        Check.True(ground.Count == 59, "59 worlds have ground, found " + ground.Count);
+        Check.True(ground.Count == 61, "61 worlds have ground, found " + ground.Count);
         Check.True(terrain.Count == ground.Count, "terrain entries " + terrain.Count);
         foreach (string body in ground.Keys) Check.True(terrain.ContainsKey(body), body + " has Parallax terrain");
     }
@@ -76,7 +76,7 @@ public static class TerrainTests
             for (int i = 0; i < 4; i++)
             {
                 Check.True(w.Value.Value("_MainTex" + slots[i]).EndsWith("/" + style.Layers[i] + "_Color.dds"), w.Key + " colour " + slots[i]);
-                Check.True(w.Value.Value("_BumpMap" + slots[i]).EndsWith("/" + style.Layers[i] + "_Normal.dds"), w.Key + " normal " + slots[i]);
+                Check.True(w.Value.Value("_BumpMap" + slots[i]).EndsWith("/" + style.Layers[i] + (style.Emission != null ? "_Embers.dds" : "_Normal.dds")), w.Key + " normal " + slots[i]);
             }
             foreach (string packed in new[] { "Influence", "Displacement", "Occlusion" })
                 Check.True(w.Value.Value("_" + packed + "Map").EndsWith("/" + style.Name + "_" + packed + ".dds"), w.Key + " " + packed);
@@ -86,6 +86,47 @@ public static class TerrainTests
                 Check.True(v.Value.StartsWith("PhoenixA/"), "our own texture: " + v.Value);
                 Check.True(File.Exists(Path.Combine(Root, "GameData", v.Value.Replace('/', Path.DirectorySeparatorChar))), "file " + v.Value);
             }
+        }
+    }
+
+    // Parallax reads the dents of a ground that glows from red and green, with the glow in alpha turned round (none: 255). Read
+    // the usual way they would light the whole world up, so the two kinds of file may never be mixed up.
+    public static void GroundThatGlowsSaysSoAndOnlyInPlaces()
+    {
+        int hot = 0;
+        foreach (CfgNode top in Cfg().Nodes)
+        {
+            if (!top.Name.StartsWith("ParallaxTerrain")) continue;
+            foreach (CfgNode body in top.Nodes)
+            {
+                string world = body.Value("name").Substring(4);
+                bool glows = Terrain.Style(Terrain.World("PHA_" + world).Style).Emission != null;
+                Check.True(body.Value("emissive") == (glows ? "True" : "False"), world + " emissive is " + body.Value("emissive"));
+                Check.True((body.Node("ShaderProperties").Value("_EmissionColor") != "0,0,0,1") == glows, world + " glows in " + body.Node("ShaderProperties").Value("_EmissionColor"));
+                foreach (KeyValuePair<string, string> v in body.Node("ShaderProperties").Values)
+                    if (v.Key.StartsWith("_BumpMap")) Check.True(v.Value.EndsWith("_Embers.dds") == glows, world + " " + v.Key + " is " + v.Value);
+                if (glows) hot++;
+            }
+        }
+        Check.True(hot == 2, "the two broken worlds, got " + hot);
+        foreach (string m in Terrain.Materials)
+        {
+            string file = Path.Combine(Root, "GameData", "PhoenixA", "Textures", "PluginData", "Terrain", m + "_Embers.dds");
+            Check.True(File.Exists(file) == Terrain.Glows(m), m + "_Embers.dds");
+            if (!Terrain.Glows(m)) continue;
+            byte[] f = File.ReadAllBytes(file);
+            int size = BitConverter.ToInt32(f, 16), blocks = (size / 4) * (size / 4), lit = 0, seen = 0;
+            double blue = 0;
+            for (int b = 0; b < blocks; b += 7)
+            {
+                byte[] t = Decode(f, 128 + b * 16);
+                for (int i = 0; i < 16; i++) { seen++; if (t[i * 4 + 3] < 128) lit++; blue += t[i * 4 + 2]; }
+            }
+            double share = lit / (double)seen;
+            Check.True(blue / seen > 170, m + " dents point up, blue " + blue / seen);
+            if (m == "magma") Check.True(share > 0.04 && share < 0.35, "lava shows between the rafts on " + share);
+            else if (m == "crust" || m == "slabs") Check.True(share > 0.002 && share < 0.12, m + " glows here and there, on " + share);
+            else Check.True(share == 0, m + " is cold, but glows on " + share);
         }
     }
 
@@ -133,6 +174,21 @@ public static class TerrainTests
             Check.True(s.Layers.Length == 4, s.Name + " has four layers");
             foreach (string m in s.Layers) Check.True(known.Contains(m), s.Name + " material " + m);
         }
+    }
+
+    // The ground's texture is multiplied into the world's own map and lit by its star, so a texture near white on a pale world
+    // burns out: Gelumbra was plain white from 2 km up. The palest ground still has to be the snow.
+    public static void NoGroundIsSoPaleThatItBurnsOut()
+    {
+        Dictionary<string, double> mean = new Dictionary<string, double>();
+        foreach (string m in Terrain.Materials)
+        {
+            byte[] f = File.ReadAllBytes(Path.Combine(Root, "GameData", "PhoenixA", "Textures", "PluginData", "Terrain", m + "_Color.dds"));
+            byte[] last = Decode(f, f.Length - 16);       // the smallest picture in the file: one texel, the mean of all
+            mean[m] = (last[0] + last[1] + last[2]) / 3.0;
+            Check.True(mean[m] <= 190, m + " ground is too pale: " + mean[m]);        // of 255; ice and snow were 238
+        }
+        foreach (string m in Terrain.Materials) Check.True(m == "snow" || mean[m] < mean["snow"], "snow (" + mean["snow"] + ") is paler than " + m + " (" + mean[m] + ")");
     }
 
     public static void DdsFilesAreWholeAndCloseToTheSource()

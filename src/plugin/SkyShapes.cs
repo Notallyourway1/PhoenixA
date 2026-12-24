@@ -13,7 +13,7 @@ namespace PhoenixSky
 
         public static Rgba Lerp(Rgba x, Rgba y, float t)
         {
-            t = Math.Max(0f, Math.Min(1f, t));
+            t = t < 0f ? 0f : t > 1f ? 1f : t;
             return new Rgba(x.r + (y.r - x.r) * t, x.g + (y.g - x.g) * t, x.b + (y.b - x.b) * t, x.a + (y.a - x.a) * t);
         }
     }
@@ -42,6 +42,7 @@ namespace PhoenixSky
         public ISkyMesh Halo, Filaments, Lobes, HotSpots, DiskFar, Arc, Shadow, Ring, DiskNear, JetGlow, JetCore, Core;
         public ISkyMesh Spikes, Glints;      // star sprites: diffraction spikes, and the soft body of a star
         public ISkyMesh GalaxyArt, Sparks;   // the far galaxy's textured body and its globular clusters
+        public ISkyMesh Knots;               // the knots streaming out along the big jets
     }
 
     public class SkyShapes
@@ -64,6 +65,15 @@ namespace PhoenixSky
         const int Fine = JetSegments / 64;          // how many samples now stand where one did, for the fades by count
         const int MostPoints = 4 * JetSegments;     // a jet is drawn through, however close it passes the camera
         readonly ThreadPoint[][] northThreads, southThreads;
+        // One puff of a lobe: where it lies from the hole (up the jet, sideways and the third way), how big it is, which way
+        // round its picture is turned, and its colour. Alpha: its light, seen from the side.
+        struct Puff
+        {
+            public double Along, Across, Third, Size, Cos, Sin;
+            public Rgba Colour;
+        }
+        readonly Puff[] northLobe, southLobe;
+        readonly JetKnots[] knots;                               // of the north jet and of the south
         readonly Vec3d[] strandPoints = new Vec3d[StrandSamples];
         readonly float[] strandAlpha = new float[StrandSamples], strandSideOn = new float[StrandSamples];
         // the jet being laid, as this camera sees it (reused: every frame, for each jet)
@@ -86,6 +96,44 @@ namespace PhoenixSky
             southShape = SkyMath.BuildJet(up, sideways, start, look.SouthJet, JetSegments, look.Opening, look.Wobble, look.Collimation);
             northThreads = BuildThreads(look.NorthJet);
             southThreads = BuildThreads(look.SouthJet);
+            if (look.Lobes)
+            {
+                northLobe = BuildLobe(look.NorthJet, NorthPart);
+                southLobe = BuildLobe(look.SouthJet, SouthPart);
+            }
+            double unit = look.HorizonRadius;
+            knots = new[]
+            {
+                new JetKnots(1, look.NorthJet / unit, look.Opening, look.Wobble, look.Collimation / unit),
+                new JetKnots(-1, look.SouthJet / unit, look.Opening, look.Wobble, look.Collimation / unit)
+            };
+        }
+
+        // which part of the noise each jet takes its surges, winding and lobe from: the two are not copies of each other
+        const double NorthPart = 3.1, SouthPart = 11.7;
+
+        // The knots streaming out along both big jets (JetKnots), each a soft round glow turned to the camera.
+        // hole: from the camera, as drawn. light: what the daylight leaves of the sky.
+        public void StreamingKnots(SkyLayers layers, Vec3d hole, Vec3d axis, Vec3d side, double seconds, float light)
+        {
+            double unit = look.HorizonRadius;
+            Vec3d third = Vec3d.Cross(axis, side).Normalized;
+            // the camera, seen from the hole in the knots' own frame and units
+            Vec3d eye = new Vec3d(Vec3d.Dot(hole, side), Vec3d.Dot(hole, axis), Vec3d.Dot(hole, third)) * (-1 / unit);
+            foreach (JetKnots jet in knots)
+            {
+                for (int i = 0; i < JetKnots.PerJet; i++)
+                {
+                    Knot k = jet.At(i, seconds);
+                    float a = Clamp01(k.Colour.a * look.JetLight) * light * (float)JetKnots.Share(k.At, k.Size, eye)
+                              * (float)SkyMath.Handover(Math.Abs(k.At.y) * unit, look.NearHandover);
+                    if (a < Faint) continue;
+                    Vec3d at = hole + (side * k.At.x + axis * k.At.y + third * k.At.z) * unit, right, up;
+                    Facing(at, out right, out up);
+                    Billboard(layers.Knots, at, right * (0.5 * k.Size * unit), up * (0.5 * k.Size * unit),
+                              new Rgba(k.Colour.r, k.Colour.g, k.Colour.b, a));
+                }
+            }
         }
 
         public static void Billboard(ISkyMesh m, Vec3d centre, Vec3d halfU, Vec3d halfV, Rgba colour)
@@ -125,8 +173,8 @@ namespace PhoenixSky
         // 0 at "from", 1 at "to", smooth in between
         public static double Smooth(double from, double to, double x)
         {
-            double t = Math.Max(0, Math.Min(1, (x - from) / (to - from)));
-            return t * t * (3 - 2 * t);
+            double t = (x - from) / (to - from);
+            return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
         }
 
         // Widest a filament's puff may look, as the half-angle it covers on screen: a camera inside the nucleus can be almost
@@ -274,7 +322,7 @@ namespace PhoenixSky
         }
 
         // star-forming filaments: mostly northwards, as observed
-        static readonly double[,] FilamentShapes =
+        public static readonly double[,] FilamentShapes =
         {
             // heading (degrees from the side axis), length share, depth, curl
             { 78, 1.00, 0.10, 0.28 }, { 104, 0.78, -0.18, -0.35 }, { 58, 0.55, 0.22, -0.22 },
@@ -307,7 +355,11 @@ namespace PhoenixSky
                     double turn = f * 2.1 + i * 2.399963;
                     Vec3d across = right * Math.Cos(turn) + up * Math.Sin(turn), along2 = up * Math.Cos(turn) - right * Math.Sin(turn);
                     Rgba c = Rgba.Lerp(new Rgba(1f, 0.45f, 0.55f, 1f), new Rgba(0.42f, 0.62f, 1f, 1f), (float)s * 2.2f);
-                    c.a = 0.16f * (float)(1 - 0.8 * s) * look.GalaxyLight * day;
+                    // Seen along its line a filament's puffs lie one behind another, a bright pink head with a blue
+                    // tail like a comet: each gives way as the sight comes to run along the filament there.
+                    Vec3d running = heading + curl * (2 * along);
+                    double sine = Vec3d.Cross(running.Normalized, p.Normalized).Length;
+                    c.a = 0.16f * (float)(1 - 0.8 * s) * look.GalaxyLight * day * (float)(0.06 + 0.94 * Smooth(0.12, 0.5, sine));
                     Billboard(mesh, p, across * radius, along2 * radius, c);
                 }
             }
@@ -316,13 +368,76 @@ namespace PhoenixSky
         // "front", if given, takes the jet on the camera's side of the disk: nothing of that one can be behind the disk,
         // so it may be drawn over a renderer that paints its disk over the finished picture.
         public void Jets(SkyLayers layers, Vec3d hole, Vec3d toward, Vec3d axis, Vec3d side, double seconds, float day,
-                         SkyLayers front = null)
+                         SkyLayers front = null, double through = 0, double nearer = 0)
         {
+            if (front != null && nearer > 0) front = before.Of(front, hole, look.HorizonRadius, nearer);
             bool northNear = Vec3d.Dot(axis, toward) < 0;           // "toward" runs from the camera to the hole
-            SkyLayers north = front != null && northNear ? front : layers, south = front != null && !northNear ? front : layers;
-            Jet(north, northShape, northThreads, hole, toward, axis, side, look.NorthJet, seconds, day, 3.1);
-            Jet(south, southShape, southThreads, hole, toward, axis * -1, side * -1, look.SouthJet, seconds, day, 11.7);
+            // the near jet all in front; of the far one, the share that shows through the disk
+            float north = front == null ? 0f : northNear ? 1f : (float)through, south = front == null ? 0f : !northNear ? 1f : (float)through;
+            if (north < 1f) Jet(layers, northShape, northThreads, northLobe, hole, toward, axis, side, look.NorthJet, seconds, day * (1f - north), NorthPart);
+            if (south < 1f) Jet(layers, southShape, southThreads, southLobe, hole, toward, axis * -1, side * -1, look.SouthJet, seconds, day * (1f - south), SouthPart);
+            if (north > 0f) Jet(front, northShape, northThreads, northLobe, hole, toward, axis, side, look.NorthJet, seconds, day * north, NorthPart);
+            if (south > 0f) Jet(front, southShape, southThreads, southLobe, hole, toward, axis * -1, side * -1, look.SouthJet, seconds, day * south, SouthPart);
         }
+
+        // From inside the disk neither jet is behind it: both stand clear of the plane the eye is in. (StellarEffects paints a
+        // region round the hole over what was there before. Seen from in there it has an edge right across the far jet, which
+        // ended at it as if cut off.) All of the far jet shows through near the plane, none well above it or far outside the disk.
+        // up: the sine of the eye's height over the plane, seen from the hole; radii: how far out it is, in the hole's own.
+        public static double ShowsThrough(double up, double radii)
+        {
+            double off = Math.Abs(up);
+            if (double.IsNaN(off) || double.IsNaN(radii)) return 0;
+            return (1 - Smooth(0.05, 0.16, off)) * InTheDisk(radii);
+        }
+
+        // 1 for an eye as far from the hole as its disk reaches, 0 from half as far again
+        public static double InTheDisk(double radii)
+        {
+            return double.IsNaN(radii) ? 0 : 1 - Smooth(DiskOuterRadii, 1.5 * DiskOuterRadii, radii);
+        }
+
+        // StellarEffects leaves its own depth all over the region it paints. For an eye in there that is nearer than the jets,
+        // and what is drawn over the region was hidden by it all the same. So from in there the jets are laid on the way
+        // to where they are, at a hundredth of the hole's radius: nearer than any of the region, farther than whatever goes
+        // round a world down there. Seen from the eye nothing moves. Close to the hole they stay under its bright ring.
+        sealed class BeforeTheRegion
+        {
+            public const double Reach = 0.01;
+            readonly SkyLayers mine;
+            readonly Nearer lobes = new Nearer(), hotSpots = new Nearer(), glow = new Nearer(), core = new Nearer();
+
+            public BeforeTheRegion() { mine = new SkyLayers { Lobes = lobes, HotSpots = hotSpots, JetGlow = glow, JetCore = core }; }
+
+            // much: 0 leaves everything where it is, 1 brings it all the way
+            public SkyLayers Of(SkyLayers real, Vec3d hole, double unit, double much)
+            {
+                lobes.Set(real.Lobes, hole, unit, much);
+                hotSpots.Set(real.HotSpots, hole, unit, much);
+                glow.Set(real.JetGlow, hole, unit, much);
+                core.Set(real.JetCore, hole, unit, much);
+                return mine;
+            }
+
+            sealed class Nearer : ISkyMesh
+            {
+                ISkyMesh to;
+                Vec3d hole;
+                double unit, much;
+
+                public void Set(ISkyMesh to, Vec3d hole, double unit, double much) { this.to = to; this.hole = hole; this.unit = unit; this.much = much; }
+
+                public int Add(Vec3d p, float u, float v, Rgba c)
+                {
+                    c.a *= (float)(1 - much * (1 - Smooth(3.5, 8, (p - hole).Length / unit)));
+                    double far = p.Length, near = Reach * unit;
+                    return to.Add(far > near ? p * Math.Pow(near / far, much) : p, u, v, c);
+                }
+
+                public void Quad(int a, int b, int c, int d) { to.Quad(a, b, c, d); }
+            }
+        }
+        readonly BeforeTheRegion before = new BeforeTheRegion();
 
         // jets age like real ones: blue-white where they are launched, violet by the far end
         static readonly Rgba GlowYoung = new Rgba(0.52f, 0.72f, 1f, 1f), GlowOld = new Rgba(0.84f, 0.50f, 0.98f, 1f);
@@ -342,7 +457,7 @@ namespace PhoenixSky
         // how far a texture has slid outwards, in tiles
         static float Drift(double seconds, double tilesPerSecond) { return (float)(seconds * tilesPerSecond % 1.0); }
 
-        void Jet(SkyLayers layers, List<JetSample> shape, ThreadPoint[][] threads, Vec3d hole, Vec3d toward, Vec3d axis, Vec3d side,
+        void Jet(SkyLayers layers, List<JetSample> shape, ThreadPoint[][] threads, Puff[] lobe, Vec3d hole, Vec3d toward, Vec3d axis, Vec3d side,
                  double length, double seconds, float day, double which)
         {
             // Doppler beaming: the fast spine strongly favours whichever jet points at you, the slower sheath less
@@ -356,7 +471,7 @@ namespace PhoenixSky
             // three skins sliding past each other at their own speeds and scales: the pattern never visibly repeats. The
             // gas comes in surges that travel up the jet, the spine far more broken by them than the soft sheath round it,
             // and the spine corkscrews as it goes.
-            double launched = shape[6 * Fine].Folds;
+            double launched = shape[2 * Fine].Folds;
             Strip(layers.JetGlow, launched, axis, side, SheathWidth, 0.003 * look.ThinAngle, GlowCloseAngle, GlowFullLight, GlowYoung, GlowOld,
                   0.42f * sheath, 1.1, Drift(seconds, 0.035), day, seconds, 0.35, which);
             Strip(layers.JetGlow, launched, axis, side, WispWidth, 0.005 * look.ThinAngle, WispCloseAngle, WispFullLight, WispYoung, GlowOld,
@@ -368,26 +483,76 @@ namespace PhoenixSky
             KnotsAndShocks(layers.HotSpots, hole, axis, side, length, spine, seconds, day, which);
             if (!look.Lobes) return;
 
-            // radio lobe near the end, with a hot spot where the jet strikes
-            JetSample end = shape[shape.Count - 1 - 4 * Fine];
-            Vec3d centre = hole + axis * end.Offset.y + side * end.Offset.x;
-            Vec3d right, up;
-            Facing(centre, axis, out right, out up);
-            double r = length * 0.30, aside = Aside(centre, axis);
-            float k = look.LobeLight * day;
-            Billboard(layers.Lobes, centre, right * (r * 0.78), up * (r * Foreshortened(1, 0.78, aside)), new Rgba(1f, 0.52f, 0.30f, Clamp01(0.34f * k)));
-            Billboard(layers.Lobes, centre, up * (r * Foreshortened(0.55, 0.5, aside)), right * (r * 0.5), new Rgba(0.75f, 0.42f, 1f, Clamp01(0.20f * k)));
-            // the cocoon: gas that struck the end and flowed back, wrapping the outer half of the jet
-            JetSample back = Along(length, length * 0.72);
-            Vec3d cocoon = hole + axis * back.Offset.y + side * back.Offset.x;
-            Facing(cocoon, axis, out right, out up);
-            Billboard(layers.Lobes, cocoon, right * (length * 0.11), up * (length * Foreshortened(0.34, 0.11, Aside(cocoon, axis))),
-                      new Rgba(0.85f, 0.46f, 0.60f, Clamp01(0.11f * k)));
+            Lobe(layers.Lobes, lobe, hole, axis, side, day);
+            // the hot spot where the jet strikes
             JetSample tip = shape[shape.Count - 1 - Fine];
-            Vec3d spot = hole + axis * tip.Offset.y + side * tip.Offset.x;
+            Vec3d spot = hole + axis * tip.Offset.y + side * tip.Offset.x, right, up;
             Facing(spot, axis, out right, out up);
             double h = Math.Max(length * 0.045, 0.004 * spot.Length);
-            Billboard(layers.HotSpots, spot, right * h, up * h, new Rgba(0.9f, 0.85f, 1f, Clamp01(0.55f * sheath * k)));
+            Billboard(layers.HotSpots, spot, right * h, up * h,
+                      new Rgba(0.9f, 0.85f, 1f, Clamp01(0.55f * DownTheJet(sheath, 0.45f, spot, axis) * look.LobeLight * day)));
+        }
+
+        // A radio lobe: the gas that struck the end of the jet and was thrown back. A cloud of round puffs, from a head round
+        // the tip swept back towards the hole and wider there, white-violet at the head, pink in its body and dull red at
+        // the back. Each puff has its place in space, worked out once; only how bright it is depends on where it is seen from.
+        public const int LobePuffs = 40;
+        const double LobeReach = 0.46;              // how far back from the tip it reaches, as a share of the jet's length
+        static readonly Rgba LobeHead = new Rgba(0.90f, 0.84f, 1f, 1f), LobeBody = new Rgba(0.96f, 0.52f, 0.78f, 1f),
+                             LobeBack = new Rgba(0.82f, 0.34f, 0.28f, 1f);
+
+        Puff[] BuildLobe(double length, double which)
+        {
+            Puff[] puffs = new Puff[LobePuffs];
+            int seed = (int)which * 977;
+            for (int i = 0; i < LobePuffs; i++)
+            {
+                double u = (i + 0.5) / LobePuffs, back = LobeReach * Math.Pow(u, 1.2);
+                double behind = back / LobeReach;                       // 0 at the head, 1 at the back
+                // the cloud's width there, where in it this puff lies, and how it is turned: each its own way, so the puffs
+                // are not copies of one picture
+                double spread = length * (0.05 + 0.2 * Smooth(0, 0.6, behind));
+                double out_ = spread * Math.Sqrt(SkyNoise.Hash(seed + i, 1)), round = 2 * Math.PI * SkyNoise.Hash(seed + i, 2);
+                double turn = 2 * Math.PI * SkyNoise.Hash(seed + i, 4);
+                JetSample s = Along(length, length * (1.01 - back));
+                Rgba c = Mix(Mix(LobeHead, LobeBody, Smooth(0, 0.3, behind)), LobeBack, Smooth(0.35, 1, behind));
+                c.a = (float)(0.24 * (1 - 0.5 * behind));
+                puffs[i] = new Puff
+                {
+                    Along = s.Offset.y, Across = s.Offset.x + out_ * Math.Cos(round), Third = out_ * Math.Sin(round),
+                    Size = length * (0.05 + 0.04 * SkyNoise.Hash(seed + i, 3)) * (0.85 + 1.0 * behind),
+                    Cos = Math.Cos(turn), Sin = Math.Sin(turn), Colour = c
+                };
+            }
+            return puffs;
+        }
+
+        void Lobe(ISkyMesh mesh, Puff[] puffs, Vec3d hole, Vec3d axis, Vec3d side, float day)
+        {
+            Vec3d third = Vec3d.Cross(axis, side).Normalized;
+            float k = look.LobeLight * day;
+            foreach (Puff p in puffs)
+            {
+                Vec3d centre = hole + axis * p.Along + side * p.Across + third * p.Third;
+                // Seen down the jet, as from the worlds, the puffs lie one behind another: together they give no more
+                // light than a few do from the side.
+                Rgba c = p.Colour;
+                c.a = Clamp01(k * c.a * DownTheJet(1f, 0.22f, centre, axis));
+                if (c.a < Faint) continue;
+                Vec3d right, up;
+                Facing(centre, out right, out up);
+                Billboard(mesh, centre, (right * p.Cos + up * p.Sin) * p.Size, (up * p.Cos - right * p.Sin) * p.Size, c);
+            }
+        }
+
+        // How brightly a round glow of the jet is drawn. "boost" is what its gas's flight towards or away from the eye
+        // makes of it, and it has all of that seen from the side. Seen down the jet, as the far end is from the worlds, it
+        // comes down to "least" at most: everything far out lies behind one spot there, and brightened it was a white blob.
+        static float DownTheJet(float boost, float least, Vec3d p, Vec3d axis)
+        {
+            double sine = Vec3d.Cross(axis, p.Normalized).Length;
+            float floor = Math.Min(boost, least);
+            return floor + (boost - floor) * (float)Smooth(0.03, 0.4, sine);
         }
 
         // a point of the jet's centre line, in the local frame (y along it, x sideways)
@@ -467,12 +632,26 @@ namespace PhoenixSky
         }
 
         // Where the spine lies off the jet's centre line, in metres: a slow corkscrew that grows from nothing where the jet
-        // is launched.
-        static Vec3d Snake(JetSample s, Vec3d axis, Vec3d side, double seconds, double which)
+        // is launched. It winds unevenly, now tight, now drawn out, and swings now wide, now close in; it never winds back.
+        // All of it is read at "place minus time", so the whole winding flows outwards with the gas.
+        const double SnakeFlow = 0.107;             // folds a second
+        public static Vec3d Snake(JetSample s, Vec3d axis, Vec3d side, double seconds, double which)
         {
-            double turn = 2 * Math.PI * (0.42 * s.Folds - seconds * 0.045) + which;
+            double flow = s.Folds - seconds * SnakeFlow;
+            // the wander's pace stays below the corkscrew's own (2.6 radians a fold): value noise changes by at most 1.5 a cell
+            double turn = 2 * Math.PI * 0.42 * flow + which + 2.0 * SkyNoise.Value(flow * 0.8, which + 5.1);
+            double reach = 0.4 + 1.1 * SkyNoise.Value(flow * 0.9 + 17.3, which + 2.2);
             Vec3d third = Vec3d.Cross(axis, side).Normalized;
-            return (side * Math.Cos(turn) + third * Math.Sin(turn)) * (Smooth(0.5, 3.5, s.Folds) * s.HalfWidth * SnakeShare);
+            return (side * Math.Cos(turn) + third * Math.Sin(turn)) * (Smooth(0.5, 3.5, s.Folds) * s.HalfWidth * SnakeShare * reach);
+        }
+
+        // The spine's light comes in beads, bright stretches and dim gaps between, that flow outwards. 0..1.
+        const double BeadFlow = 0.1;                // folds a second
+        public static double Beads(double folds, double seconds, double which)
+        {
+            double flow = folds - seconds * BeadFlow;
+            double n = 0.65 * SkyNoise.Value(flow * 2.1, which + 31.7) + 0.35 * SkyNoise.Value(flow * 4.6, which + 47.1);
+            return Smooth(0.36, 0.62, n);
         }
 
         // The texture runs along the jet by the logarithm of the distance, so it has detail at every scale: near the hole
@@ -507,6 +686,7 @@ namespace PhoenixSky
                 float f = (float)s.Fraction;
                 Rgba c = Mix(young, old, Smooth(0.05, 0.9, s.Fraction));
                 float pulse = (float)(1 - surge + 2 * surge * surging[i]);
+                if (winds) pulse *= (float)(0.3 + 0.95 * Beads(s.Folds, seconds, which));
                 c.a = Clamp01(Clamp01(alpha * look.JetLight) * pulse) * (1f - 0.5f * f)
                     * Exposure(distance, fullLight) * Clear(half, distance, closeAngle)
                     * Clamp01((1f - f) / TipFade) * Clamp01((float)(s.Folds / launched)) * day * (float)SkyMath.Handover(s.Distance, look.NearHandover)
@@ -540,10 +720,11 @@ namespace PhoenixSky
                 double size = Math.Max(real, 0.004 * distance);
                 // the glows crowd together where the jet recedes: each gives less light there, so their sum stays even
                 double step = Vec3d.Cross(p.Normalized, line[place[i - 1]].Normalized).Length;
-                float crowd = Math.Max(0.06f, Clamp01((float)(step * distance / (0.5 * size))));
+                // the least is small: from the worlds dozens of them lie behind one spot, at the far end
+                float crowd = Math.Max(0.01f, Clamp01((float)(step * distance / (0.5 * size))));
                 float f = (float)s.Fraction;
                 Rgba c = Mix(GlowYoung, GlowOld, Smooth(0.05, 0.9, s.Fraction));
-                c.a = Clamp01(0.30f * boost * look.JetLight) * endOn * crowd * clear * (1f - 0.5f * f) * Clamp01((1f - f) / TipFade)
+                c.a = Clamp01(0.30f * DownTheJet(boost, 0.3f, p, axis) * look.JetLight) * endOn * crowd * clear * (1f - 0.5f * f) * Clamp01((1f - f) / TipFade)
                     * Clamp01((float)(s.Folds / launched)) * day * (float)SkyMath.Handover(s.Distance, look.NearHandover);
                 Vec3d right, up;
                 Facing(p, axis, out right, out up);
@@ -645,26 +826,34 @@ namespace PhoenixSky
         {
             double baseDistance = DiskInnerRadii * look.HorizonRadius;
             double span = Math.Log(length / baseDistance);
+            // first the curved fronts the knots drive ahead of them, then the knots
+            for (int pass = 0; pass < 2; pass++)
             for (int k = 0; k < Knots; k++)
             {
                 double u = (k / (double)Knots + seconds * 0.017 + 0.07 * k * k + 0.01 * which) % 1.0;
                 double d = baseDistance * Math.Exp(span * u);
-                float a = Clamp01(0.95f * boost * look.JetLight * (float)Math.Pow(1 - u, 1.1) * (float)Smooth(0, 0.05, u)) * day;
+                float a = 0.95f * look.JetLight * (float)Math.Pow(1 - u, 1.1) * (float)Smooth(0, 0.05, u) * day;
                 double age = Smooth(0.05, 0.9, d / length);
-                // a soft bloom of lit gas round each knot, then the knot itself
-                Spot(layer, hole, axis, side, length, d, 2.6, 0.009, 1.5,
-                     Mix(GlowYoung, GlowOld, age), a * 0.38f, seconds, which);
-                Spot(layer, hole, axis, side, length, d, 1.2, 0.0045, 2.4,
-                     Mix(new Rgba(0.88f, 0.95f, 1f, 1f), new Rgba(0.88f, 0.70f, 1f, 1f), age), a, seconds, which);
-                // and the shock it drives ahead of it: a thin front, broad across the jet
-                Spot(layer, hole, axis, side, length, d * 1.07, 1.9, 0.006, 0.3,
-                     Mix(new Rgba(0.70f, 0.86f, 1f, 1f), new Rgba(0.86f, 0.62f, 1f, 1f), age), a * 0.6f, seconds, which);
+                // straight down the jet a knot is a round blot over the disk: it goes as the jet itself does
+                a *= (float)Smooth(0.35, 0.75, Vec3d.Cross(axis, Point(Along(length, d), hole, axis, side).Normalized).Length);
+                Rgba pale = Mix(new Rgba(0.72f, 0.87f, 1f, 1f), new Rgba(0.86f, 0.66f, 1f, 1f), age);
+                if (pass == 0)
+                {
+                    BowFront(layer, hole, axis, side, length, d * 1.035, 1.7, 0.0055, pale, a * 0.20f, boost, seconds, which);
+                    continue;
+                }
+                // a blue bloom of lit gas, a paler body drawn out behind, and a small white heart: laid so that only the heart
+                // burns out, or the whole knot is one flat white lump
+                Rgba blue = Mix(new Rgba(0.42f, 0.66f, 1f, 1f), GlowOld, age);
+                Spot(layer, hole, axis, side, length, d * 0.97, 2.4, 0.008, 2.2, blue, a * 0.26f, boost, seconds, which);
+                Spot(layer, hole, axis, side, length, d * 0.985, 1.05, 0.0038, 3.4, pale, a * 0.40f, boost, seconds, which);
+                Spot(layer, hole, axis, side, length, d, 0.5, 0.0018, 2.2, new Rgba(0.96f, 0.98f, 1f, 1f), a * 0.75f, boost, seconds, which);
             }
             for (int shock = 0; shock < 3; shock++)
             {
                 double d = look.Collimation * (shock == 0 ? 1.0 : shock == 1 ? 3.2 : 11.0);
-                float a = d < 0.8 * length ? Clamp01(0.55f * boost * look.JetLight) * day : 0f;
-                Spot(layer, hole, axis, side, length, Math.Min(d, 0.8 * length), 0.86, 0.0028, 2.8, new Rgba(0.92f, 0.96f, 1f, 1f), a, seconds, which);
+                float a = d < 0.8 * length ? 0.55f * look.JetLight * day : 0f;
+                Spot(layer, hole, axis, side, length, Math.Min(d, 0.8 * length), 0.86, 0.0028, 2.8, new Rgba(0.92f, 0.96f, 1f, 1f), a, boost, seconds, which);
             }
             JetSample b0 = Along(length, baseDistance * 1.15);
             Vec3d pb = hole + axis * b0.Offset.y + side * b0.Offset.x;
@@ -676,9 +865,35 @@ namespace PhoenixSky
             Billboard(layer, pb, r2 * flare, u2 * flare, new Rgba(0.9f, 0.95f, 1f, glare));
         }
 
+        // the shock a knot drives ahead of it: a curved front, its sides swept back, thinning out towards them
+        void BowFront(ISkyMesh layer, Vec3d hole, Vec3d axis, Vec3d side, double length, double d, double widths, double minimumAngle,
+                      Rgba colour, float alpha, float boost, double seconds, double which)
+        {
+            JetSample s = Along(length, d);
+            Vec3d p = Point(s, hole, axis, side) + Snake(s, axis, side, seconds, which);
+            double distance = p.Length, real = s.Spine * widths, seen = Vec3d.Cross(axis, p.Normalized).Length;
+            colour.a = Clamp01(alpha * DownTheJet(boost, 0.25f, p, axis)) * (float)SkyMath.Handover(d, look.NearHandover)
+                       * Clear(real, distance, KnotCloseAngle) * (float)Smooth(0.1, 0.5, seen);
+            double wide = colour.a > 0f ? Math.Max(real, minimumAngle * distance) : 0;      // as in Spot: no room taken when not drawn
+            Vec3d right, up;
+            Facing(p, axis, out right, out up);
+            const int Half = 7;
+            float top = colour.a;
+            for (int i = -Half; i <= Half; i++)
+            {
+                double x = (double)i / Half, away = Math.Abs(x);
+                Vec3d at = p + right * (x * wide) - up * (0.85 * wide * x * x * seen);
+                double lean = Math.Atan2(-1.7 * x * seen, 1);
+                Vec3d along = right * Math.Cos(lean) + up * Math.Sin(lean), over = up * Math.Cos(lean) - right * Math.Sin(lean);
+                Rgba c = colour;
+                c.a = top * (float)((1 - away) * (1 - away));
+                Billboard(layer, at, along * (wide * 0.24), over * (wide * 0.13), c);
+            }
+        }
+
         // one bright patch on the jet at distance d: so many of the spine's half-widths to each side, drawn out along it
         void Spot(ISkyMesh layer, Vec3d hole, Vec3d axis, Vec3d side, double length, double d, double widths,
-                  double minimumAngle, double stretch, Rgba colour, float alpha, double seconds, double which)
+                  double minimumAngle, double stretch, Rgba colour, float alpha, float boost, double seconds, double which)
         {
             JetSample s = Along(length, d);
             // it rides the spine, which winds off the centre line
@@ -686,7 +901,7 @@ namespace PhoenixSky
             double distance = p.Length, real = s.Spine * widths;
             Vec3d right, up;
             Facing(p, axis, out right, out up);
-            colour.a = alpha * (float)SkyMath.Handover(d, look.NearHandover) * Clear(real, distance, KnotCloseAngle);
+            colour.a = Clamp01(alpha * DownTheJet(boost, 0.25f, p, axis)) * (float)SkyMath.Handover(d, look.NearHandover) * Clear(real, distance, KnotCloseAngle);
             // too close to be drawn it takes up no room either: an empty sheet across the view costs as much as a full one
             double size = colour.a > 0f ? Math.Max(real, minimumAngle * distance) : 0;
             // drawn out along the jet only as far as the jet is seen from the side
@@ -784,6 +999,33 @@ namespace PhoenixSky
                         return new Rgba(1f, 1f, 1f, Clamp01(poles * (0.9f - 0.3f * aside * (float)Math.Cos(angle)) * day));
                     },
                     delegate { return new Rgba(1f, 1f, 1f, 0f); }, 4f);
+        }
+
+        // The ring of light that has gone round the hole, laid over another mod's picture of it: hair thin, brighter on the side
+        // that comes towards us, dimmed where the near side of the disk passes in front.
+        public void PhotonRing(ISkyMesh layer, Vec3d hole, Vec3d axis, double rs, double pixel, float strength)
+        {
+            if (!(strength > 0)) return;
+            double distance = hole.Length, thin = Math.Max(0.05 * rs, 0.9 * pixel * distance), middle = (ShadowRadii + 0.03) * rs;
+            Vec3d right, up, toward = hole.Normalized;
+            Facing(hole, axis, out right, out up);
+            Func<double, float> light = delegate(double angle)
+            {
+                Vec3d dir = right * Math.Cos(angle) + up * Math.Sin(angle), p = hole + dir * middle;
+                float boost = (float)Math.Min(1.6, SkyMath.Beaming(-Vec3d.Dot(Vec3d.Cross(dir, axis), toward), 0.35));
+                double along = Vec3d.Dot(p, axis);
+                double t = Math.Abs(along) > 1e-9 * distance ? Vec3d.Dot(hole, axis) / along : 0;
+                // where this line of sight goes through the disk before it gets to the ring
+                double reach = t > 0 && t < 1 ? (p * t - hole).Length / rs : 0;
+                float open = 1f - 0.8f * (float)Smooth(DiskInnerRadii - 0.3, DiskInnerRadii + 0.3, reach);
+                return Clamp01(strength * (0.35f + 0.55f * boost) * open);
+            };
+            Func<double, Rgba> none = delegate { return new Rgba(1f, 0.75f, 0.45f, 0f); };
+            Func<double, Rgba> full = delegate(double a) { return new Rgba(1f, 0.93f, 0.80f, light(a)); };
+            Func<double, Rgba> soft = delegate(double a) { return new Rgba(1f, 0.80f, 0.52f, 0.30f * light(a)); };
+            Annulus(layer, hole, right, up, middle - thin, middle, none, full, 0f);
+            Annulus(layer, hole, right, up, middle, middle + thin, full, soft, 0f);
+            Annulus(layer, hole, right, up, middle + thin, middle + thin + 0.45 * rs, soft, none, 0f);
         }
 
         // uvScale 0 gives a flat (0.5, 0.5) lookup for plain colour; above 0 the ring reads the disk strip:

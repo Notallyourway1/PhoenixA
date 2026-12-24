@@ -35,8 +35,10 @@ namespace PhoenixTex
                 Marshal.Copy(d.Scan0, raw, 0, raw.Length);
                 b.UnlockBits(d);
                 grey = new float[width * height];
+                // 16 bits a place: the high byte in green, the low one in blue (GDI keeps blue first)
                 for (int y = 0; y < height; y++)
-                    for (int x = 0; x < width; x++) grey[y * width + x] = raw[y * d.Stride + x * 3] / 255f;
+                    for (int x = 0; x < width; x++)
+                        grey[y * width + x] = (float)Relief.Decode16(raw[y * d.Stride + x * 3 + 1], raw[y * d.Stride + x * 3]);
             }
         }
 

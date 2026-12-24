@@ -4,6 +4,10 @@ Builds two particle prefabs (`PhoenixA_Jets`: streaming knots in both jets, `Pho
 the disk plane) in Unity, packs them into one AssetBundle and installs it so the ScaledDecorator mod loads it.
 Everything is generated from code in `Assets/Editor/PhoenixBundleBuilder.cs`; no art is taken from any other mod.
 
+**The jets prefab is kept switched off in game.** From the worlds its particles all piled up at the jets' far ends, and
+Unity does not draw particles moved from a plugin at the right size, so the plugin draws the jet knots itself
+(`src/plugin/JetKnots.cs`; see "The knots along the jets" in `docs/design.md`). Only the dust prefab shows.
+
 **Status: built 2026-12-09, not yet seen in game.** Unity 2019.4.18f1 compiled the editor script with no errors and
 wrote `phoenixa.unity3d` (20 KB, header `2019.4.18f1`, contains `PhoenixA_Jets` and `PhoenixA_Dust`, no scripts in it).
 The ScaledDecorator DLL loads it with `AssetBundle.LoadFromFile` + `LoadAsset`, which matches. The look in game is untested.

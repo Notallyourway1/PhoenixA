@@ -82,4 +82,65 @@ namespace PhoenixSky
             return null;
         }
     }
+
+    // No career contract may send a craft to a wormhole gate: a gate has no ground, and whatever passes within its band is
+    // thrown through, so a contract to land, mine, survey or build at one could never be done. GateContracts leaves the gates
+    // out in two ways. The game's own searches for worlds take a condition (Without) or make a list (TakeOut): no kind of
+    // contract the game has comes to its worlds in another way. And should a list with a gate in it reach the game's pick by
+    // weight all the same, from another mod's contract say, a world of weight 0 is never picked while another will do. The
+    // game builds the weights afresh from the save as each scene opens, and changes a world's weight when a contract that
+    // names it is taken up, turned down or runs out: the gates go back to 0 after each.
+    public static class GateWeights
+    {
+        // the gates the PHOENIX_GATE nodes name that this game has, each once
+        public static HashSet<string> Present(IEnumerable<string> named, Func<string, bool> inGame)
+        {
+            HashSet<string> found = new HashSet<string>(StringComparer.Ordinal);
+            if (named == null) return found;
+            foreach (string name in named)
+                if (!string.IsNullOrEmpty(name) && !found.Contains(name) && inGame(name)) found.Add(name);
+            return found;
+        }
+
+        // The game asks for worlds with a condition, or with none (null: every world): the same question, but for the gates.
+        public static Func<T, bool> Without<T>(Func<T, bool> asked, Func<T, string> name, ICollection<string> gates)
+        {
+            if (gates == null || gates.Count == 0) return asked;
+            return delegate(T world) { return !IsGate(name(world), gates) && (asked == null || asked(world)); };
+        }
+
+        // takes the gates out of a list of worlds: how many
+        public static int TakeOut<T>(List<T> worlds, Func<T, string> name, ICollection<string> gates)
+        {
+            if (worlds == null || gates == null) return 0;
+            return worlds.RemoveAll(delegate(T world) { return IsGate(name(world), gates); });
+        }
+
+        // Whether every one of these worlds has been reached, the gates not counted.
+        public static bool AllReached<T>(IEnumerable<T> worlds, Func<T, string> name, ICollection<string> gates, Func<T, bool> reached)
+        {
+            if (worlds == null) return false;
+            foreach (T world in worlds)
+                if (!(gates != null && IsGate(name(world), gates)) && !reached(world)) return false;
+            return true;
+        }
+
+        static bool IsGate(string name, ICollection<string> gates) { return name != null && gates.Contains(name); }
+
+        // After the game has built its weights: every gate at 0. How many were set: none while there are no weights.
+        public static int Zero(IDictionary<string, int> weights, ICollection<string> gates)
+        {
+            if (weights == null || gates == null) return 0;
+            foreach (string gate in gates) weights[gate] = 0;
+            return gates.Count;
+        }
+
+        // After the game has changed the weight of "changed": true if that is a gate, now back at 0.
+        public static bool Keep(IDictionary<string, int> weights, string changed, ICollection<string> gates)
+        {
+            if (weights == null || changed == null || gates == null || !gates.Contains(changed)) return false;
+            weights[changed] = 0;
+            return true;
+        }
+    }
 }
